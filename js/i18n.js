@@ -107,7 +107,7 @@ const STR = {
     'me.installSec': 'Cài lên iPhone',
     'me.installSteps': '1. Mở app bằng <b>Safari</b><br>2. Bấm nút <b>Chia sẻ</b><br>3. Chọn <b>“Thêm vào MH chính”</b><br>4. Mở app từ biểu tượng Momentum. Chạy được cả khi không có mạng.',
     'me.installNote': 'Nên sao lưu mỗi tuần. Nếu xóa app hoặc xóa dữ liệu Safari, dữ liệu sẽ mất.',
-    'me.footer': 'Momentum v2.2 · Dữ liệu không rời khỏi điện thoại của bạn',
+    'me.footer': 'Momentum v2.3 · Dữ liệu không rời khỏi điện thoại của bạn',
 
     'hdetail.cur': 'ngày liên tiếp', 'hdetail.best': 'chuỗi dài nhất', 'hdetail.d30': '30 ngày',
     'hdetail.totalGood': 'tổng lần hoàn thành', 'hdetail.totalBad': 'tổng lần giữ được',
@@ -310,6 +310,19 @@ const STR = {
     'user.confirmDel': 'Xóa vĩnh viễn hồ sơ “{name}” cùng toàn bộ dữ liệu và ảnh?',
     'user.enterPin': 'Nhập mã PIN 4 số của {name}:', 'user.wrongPin': 'Mã PIN không đúng',
     'user.pinSaved': 'Đã cập nhật mã PIN', 'user.pinRemoved': 'Đã tắt mã PIN',
+
+    // v2.3: Domain -> Goal -> Sample Roadmaps
+    'rm.btn': 'Lộ trình mẫu theo lĩnh vực',
+    'rm.step1Title': 'Chọn lĩnh vực cải thiện',
+    'rm.step1Sub': 'Chọn 1 lĩnh vực bạn muốn tập trung để xem các mục tiêu và lộ trình mẫu.',
+    'rm.count': '{n} mục tiêu gợi ý',
+    'rm.step2Sub': 'Chọn mục tiêu cụ thể để xem lộ trình chi tiết.',
+    'rm.meta': '{days} ngày · {ms} cột mốc · {hs} thói quen',
+    'rm.back': '← Quay lại',
+    'rm.msSec': 'Lộ trình cột mốc gợi ý',
+    'rm.habitsSec': 'Thói quen hằng ngày đi kèm',
+    'rm.apply': 'Áp dụng lộ trình này',
+    'rm.applied': 'Đã tạo mục tiêu & thói quen cho lộ trình “{title}”',
   },
   en: {
     'nav.today': 'Today', 'nav.dash': 'Dashboard', 'nav.goals': 'Goals', 'nav.insight': 'Insights', 'nav.me': 'Profile',
@@ -360,7 +373,7 @@ const STR = {
     'me.installSec': 'Install on iPhone',
     'me.installSteps': '1. Open this app in <b>Safari</b><br>2. Tap the <b>Share</b> button<br>3. Choose <b>“Add to Home Screen”</b><br>4. Launch Momentum from your Home Screen. Works offline.',
     'me.installNote': 'Back up weekly. Deleting the app or clearing Safari data will erase local storage.',
-    'me.footer': 'Momentum v2.2 · Your data never leaves your phone',
+    'me.footer': 'Momentum v2.3 · Your data never leaves your phone',
 
     'hdetail.cur': 'current streak', 'hdetail.best': 'best streak', 'hdetail.d30': '30-day rate',
     'hdetail.totalGood': 'total completions', 'hdetail.totalBad': 'total clean days',
@@ -563,6 +576,19 @@ const STR = {
     'user.confirmDel': 'Permanently delete “{name}” and all their data & photos?',
     'user.enterPin': 'Enter 4-digit PIN for {name}:', 'user.wrongPin': 'Incorrect PIN',
     'user.pinSaved': 'PIN updated', 'user.pinRemoved': 'PIN removed',
+
+    // v2.3: Domain -> Goal -> Sample Roadmaps
+    'rm.btn': 'Guided roadmaps by domain',
+    'rm.step1Title': 'Choose a life domain',
+    'rm.step1Sub': 'Pick a domain you want to improve to browse specific goals and sample roadmaps.',
+    'rm.count': '{n} suggested goals',
+    'rm.step2Sub': 'Pick a specific goal to preview its step-by-step roadmap.',
+    'rm.meta': '{days} days · {ms} milestones · {hs} habits',
+    'rm.back': '← Back',
+    'rm.msSec': 'Suggested roadmap milestones',
+    'rm.habitsSec': 'Daily supporting habits',
+    'rm.apply': 'Apply this roadmap',
+    'rm.applied': 'Created goal & habits for “{title}”',
   },
 };
 

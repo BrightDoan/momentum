@@ -1,6 +1,7 @@
 import { state, save, replaceState, resetState, CATS, BAD, AVATAR_COLORS, dkey, parseKey, addDays, today, uid, getCount, setCount, freezeDay, setMissReason, getUsers, getActiveUser, getActiveUserId, switchUser, createUser, deleteUser, updateActiveUserMeta, getUserHabitCount } from './store.js';
 import * as A from './analytics.js';
 import * as P from './photos.js';
+import { getDomains } from './roadmaps.js';
 import { pickQuote } from './quotes.js';
 import { makeSample } from './sample.js';
 import { t, getLang, setLang, catLabel, dowShort, fmtDate, fmtShort, daysText } from './i18n.js';
@@ -259,8 +260,8 @@ function emptyToday(hasAny) {
   return `<div class="card white mt empty">
     <div class="h3">${t('today.emptyTitle')}</div>
     <div class="muted sm mt-s">${t('today.emptySub')}</div>
-    <button class="btn mt" data-act="add-habit">${t('today.btnAdd')}</button>
-    <button class="btn ghost mt-s" data-act="open-challenges" style="border:1.5px solid var(--line)">${t('chal.btn')}</button>
+    <button class="btn mt" data-act="open-roadmaps">${t('rm.btn')}</button>
+    <button class="btn ghost mt-s" data-act="add-habit" style="border:1.5px solid var(--line)">${t('today.btnAdd')}</button>
     <button class="btn ghost mt-s" data-act="sample" style="border:1.5px solid var(--line)">${t('today.btnSample')}</button>
   </div>`;
 }
@@ -445,6 +446,7 @@ function viewGoals() {
   return `
   <header class="top"><div class="top-title">${t('goals.title')}</div><button class="icon-btn solid" data-act="add-goal" aria-label="${esc(t('gform.new'))}">+</button></header>
   <h1 class="h1 mt">${t('goals.h1')}</h1>
+  <button class="btn ghost mt" style="border:1.5px solid var(--line)" data-act="open-roadmaps">${t('rm.btn')}</button>
   ${active.length ? `<div class="mt" style="display:flex;flex-direction:column;gap:12px">${active.map(goalCard).join('')}</div>
     <button class="btn mt" data-act="add-goal">${t('goals.btnAdd')}</button>` : `
     <div class="card white mt empty"><div class="h3">${t('goals.emptyTitle')}</div>
@@ -557,6 +559,7 @@ function viewMe() {
   <div class="section-title">${t('me.dataSec')}</div>
   <section class="card white">
     <button class="check-row" style="padding-left:0" data-act="open-users"><span class="grow b">${t('user.row', { n: getUsers().length })}</span>›</button>
+    <button class="check-row" style="padding-left:0" data-act="open-roadmaps"><span class="grow b">${t('rm.btn')}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-recap" data-wk="${P.weekId(today())}"><span class="grow b">${t('photo.recapTitle')} (${cachedPhotos.filter(p => p.weekId === P.weekId(today())).length})</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-challenges"><span class="grow b">${t('chal.btn')}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-journals"><span class="grow b">${t('me.journalHistory', { n: jCount })}</span>›</button>
@@ -1176,6 +1179,10 @@ const actions = {
     else { delete state.journals[k]; save(); render(); toast(t('toast.journalCleared')); }
   },
   'open-journals': () => openJournals(),
+  'open-roadmaps': () => openRoadmapsSheet(null, null),
+  'rm-domain': el => openRoadmapsSheet(el.dataset.id, null),
+  'rm-pick': el => openRoadmapsSheet(el.dataset.dom, el.dataset.id),
+  'rm-apply': el => applyRoadmap(el.dataset.dom, el.dataset.id),
   'open-users': () => openUsersSheet(),
   'switch-user': el => {
     const target = getUsers().find(u => u.id === el.dataset.id);
@@ -1263,6 +1270,128 @@ const actions = {
     toast(t('toast.reset'));
   },
 };
+
+/* ================= Sheet: Lĩnh vực (Domain) -> Mục tiêu -> Lộ trình mẫu (v2.3) ================= */
+function openRoadmapsSheet(domainId = null, roadmapId = null) {
+  const domains = getDomains();
+  sheetMode();
+
+  // Bước 1: Chọn lĩnh vực (Domain)
+  if (!domainId) {
+    openSheet(`
+      <div class="step-dots"><i class="on"></i><i></i><i></i></div>
+      <div class="sheet-head"><h2 class="h2">${t('rm.step1Title')}</h2><button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button></div>
+      <div class="sm muted mt-s">${t('rm.step1Sub')}</div>
+      <div class="mt" style="display:flex;flex-direction:column;gap:12px">
+        ${domains.map(d => {
+          const c = CATS[d.id] || CATS.health;
+          return `<article class="card" ${c.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${c.bg};color:${c.fg};cursor:pointer" data-act="rm-domain" data-id="${d.id}">
+            <div class="row between start"><span class="tag ${c.bg === '#151515' ? 'light' : ''}">${t('rm.count', { n: d.roadmaps.length })}</span><span class="arrow">↗</span></div>
+            <div class="h3 mt-s" style="font-size:22px">${esc(d.title)}</div>
+            <div class="sm op8 mt-xs">${esc(d.sub)}</div>
+          </article>`;
+        }).join('')}
+      </div>
+    `);
+    return;
+  }
+
+  const dom = domains.find(d => d.id === domainId);
+  if (!dom) return openRoadmapsSheet(null, null);
+  const dc = CATS[dom.id] || CATS.health;
+
+  // Bước 2: Chọn mục tiêu cụ thể trong lĩnh vực
+  if (!roadmapId) {
+    openSheet(`
+      <div class="step-dots"><i class="on"></i><i class="on"></i><i></i></div>
+      <div class="sheet-head">
+        <button class="link sm" data-act="open-roadmaps">${t('rm.back')}</button>
+        <button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button>
+      </div>
+      <div class="h2 mt-s">${esc(dom.title)}</div>
+      <div class="sm muted mt-xs">${t('rm.step2Sub')}</div>
+      <div class="mt" style="display:flex;flex-direction:column;gap:12px">
+        ${dom.roadmaps.map((r, i) => `
+          <article class="card white" style="border:1.5px solid var(--line);cursor:pointer" data-act="rm-pick" data-dom="${dom.id}" data-id="${r.id}">
+            <div class="row between start">
+              <span class="tag" style="background:${dc.bg};color:${dc.fg}">${catLabel(dom.id)} · ${i + 1}</span>
+              <span class="xs muted b">${t('rm.meta', { days: r.days, ms: r.milestones.length, hs: r.habits.length })}</span>
+            </div>
+            <div class="h3 mt-s">${esc(r.title)}</div>
+            <div class="sm muted mt-xs">${esc(r.why)}</div>
+          </article>`).join('')}
+      </div>
+    `);
+    return;
+  }
+
+  // Bước 3: Xem trước & Áp dụng lộ trình mẫu
+  const rm = dom.roadmaps.find(r => r.id === roadmapId);
+  if (!rm) return openRoadmapsSheet(domainId, null);
+  openSheet(`
+    <div class="step-dots"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+    <div class="sheet-head">
+      <button class="link sm" data-act="rm-domain" data-id="${dom.id}">${t('rm.back')}</button>
+      <button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button>
+    </div>
+    <section class="card mt-s" ${dc.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${dc.bg};color:${dc.fg}">
+      <span class="tag ${dc.bg === '#151515' ? 'light' : ''}">${esc(dom.title)} · ${rm.days} ${t('dash.days')}</span>
+      <div class="h2 mt-s">${esc(rm.title)}</div>
+      <div class="sm op8 mt-xs">“${esc(rm.why)}”</div>
+    </section>
+
+    <div class="section-title">${t('rm.msSec')}</div>
+    <div class="card white">
+      ${rm.milestones.map((m, i) => `<div class="hrow"><span class="tag" style="min-width:26px;text-align:center">${i + 1}</span><div class="grow sm b">${esc(m)}</div></div>`).join('')}
+    </div>
+
+    <div class="section-title">${t('rm.habitsSec')}</div>
+    <div class="card white">
+      ${rm.habits.map(h => {
+        const hc = colorsOf(h);
+        return `<div class="hrow">
+          <span class="swatch" style="background:${hc.bg}"></span>
+          <div class="grow">
+            <div class="sm b">${esc(h.name)}</div>
+            ${h.minVersion ? `<div class="xs muted mt-xs">${t('energy.minPrefix')}${esc(h.minVersion)}</div>` : ''}
+          </div>
+          ${h.time ? `<span class="xs muted b">${h.time}</span>` : ''}
+        </div>`;
+      }).join('')}
+    </div>
+
+    <button class="btn mt-l" data-act="rm-apply" data-dom="${dom.id}" data-id="${rm.id}">${t('rm.apply')}</button>
+  `);
+}
+
+function applyRoadmap(domainId, roadmapId) {
+  const dom = getDomains().find(d => d.id === domainId);
+  const rm = dom && dom.roadmaps.find(r => r.id === roadmapId);
+  if (!rm) return;
+  const now = today(), created = dkey(now), habitIds = [];
+  for (const h of rm.habits) {
+    const existing = state.habits.find(x => !x.archived && x.name.toLowerCase() === h.name.toLowerCase());
+    if (existing) habitIds.push(existing.id);
+    else {
+      const id = uid();
+      state.habits.push({
+        id, created, archived: false, days: [0, 1, 2, 3, 4, 5, 6],
+        target: h.target || 1, unit: h.unit || '', time: h.time || '',
+        name: h.name, minVersion: h.minVersion || '', kind: h.kind || 'good',
+        cat: h.cat || dom.id, tags: h.tags || [],
+      });
+      habitIds.push(id);
+    }
+  }
+  state.goals.push({
+    id: uid(), title: rm.title, why: rm.why, cat: dom.id, type: 'milestones',
+    start: 0, current: 0, target: 0, unit: '',
+    deadline: dkey(addDays(now, rm.days)), created, habitIds, history: [],
+    milestones: rm.milestones.map(title => ({ id: uid(), title, done: false })),
+  });
+  save(); closeSheet(); tab = 'goals'; render();
+  toast(t('rm.applied', { title: rm.title }));
+}
 
 /* ================= Sheet: Quản lý nhiều người dùng độc lập (v2.2) ================= */
 function openUsersSheet() {
