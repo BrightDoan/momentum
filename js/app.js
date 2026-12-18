@@ -1,4 +1,4 @@
-import { state, save, replaceState, resetState, CATS, BAD, dkey, addDays, today, uid, getCount, setCount } from './store.js';
+import { state, save, replaceState, resetState, CATS, BAD, dkey, addDays, today, uid, getCount, setCount, freezeDay, setMissReason } from './store.js';
 import * as A from './analytics.js';
 import { pickQuote } from './quotes.js';
 import { makeSample } from './sample.js';
@@ -11,6 +11,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const pct = v => v === null || v === undefined ? '–' : Math.round(v * 100) + '%';
 const MOODS = ['😞', '😕', '😐', '🙂', '😄'];
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+const MISS_KEYS = ['forgot', 'tired', 'busy', 'unmotivated'];
 const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 const colorsOf = h => h.kind === 'bad' ? BAD : (CATS[h.cat] || CATS.health);
 const findHabit = id => state.habits.find(h => h.id === id);
@@ -21,6 +22,14 @@ let tab = 'today';
 let dashHabit = null;
 let todayTag = '';
 let lastDay = dkey();
+let activeTimer = null;
+
+const getEnergy = (k = dkey()) => (state.energy && state.energy[k]) || 'normal';
+const isLowEnergy = (k = dkey()) => getEnergy(k) === 'low';
+const effectiveTarget = (h, k = dkey()) => {
+  const base = h.target || 1;
+  return (isLowEnergy(k) && base > 1) ? Math.max(1, Math.ceil(base / 2)) : base;
+};
 
 /* ================= Theme ================= */
 const getTheme = () => (state.profile && state.profile.theme === 'dark') ? 'dark' : 'light';
@@ -45,7 +54,9 @@ function toast(msg) {
 
 /* ================= Bottom sheet ================= */
 let sheetGen = 0;
+function stopTimer() { if (activeTimer) { clearInterval(activeTimer); activeTimer = null; } }
 function openSheet(html, onMount) {
+  stopTimer();
   const root = $('#sheet-root');
   const existing = root.querySelector('.sheet.show');
   sheetGen++;
@@ -65,6 +76,7 @@ function openSheet(html, onMount) {
   onMount && onMount(sheet);
 }
 function closeSheet() {
+  stopTimer();
   const root = $('#sheet-root'); if (!root.innerHTML) return;
   const gen = ++sheetGen;
   root.querySelector('.overlay')?.classList.remove('show');
@@ -73,7 +85,7 @@ function closeSheet() {
   setTimeout(() => { if (gen === sheetGen) root.innerHTML = ''; }, 300);
 }
 const sheetOpen = () => !!$('#sheet-root .sheet.show');
-function sheetMode() { if (sheetOpen()) { $('#sheet-root').innerHTML = ''; document.body.classList.remove('lock'); } }
+function sheetMode() { stopTimer(); if (sheetOpen()) { $('#sheet-root').innerHTML = ''; document.body.classList.remove('lock'); } }
 
 function wireChoices(root) {
   $$('[data-group]', root).forEach(g => g.addEventListener('click', e => {
@@ -120,7 +132,7 @@ function viewToday() {
   const all = A.activeHabits();
   const hs = all.filter(h => A.isScheduled(h, now));
   const rest = all.filter(h => !A.isScheduled(h, now));
-  const done = hs.filter(h => A.isDone(h, now)).length;
+  const done = hs.filter(h => getCount(h.id, k) >= effectiveTarget(h, k)).length;
   const q = pickQuote(A.quoteContext(), k);
   const hr = new Date().getHours();
   const greet = t(hr < 11 ? 'greet.morning' : hr < 14 ? 'greet.noon' : hr < 18 ? 'greet.afternoon' : 'greet.evening');
@@ -128,12 +140,14 @@ function viewToday() {
   const mood = state.moods[k];
   const rem = A.reminderGoal();
   const lang = getLang();
+  const energy = getEnergy(k);
   const journalText = (state.journals && state.journals[k]) || '';
   const journalCount = Object.keys(state.journals || {}).length;
 
   const allTags = [...new Set(hs.flatMap(h => h.tags || []))];
   if (todayTag && !allTags.includes(todayTag)) todayTag = '';
   const shown = todayTag ? hs.filter(h => (h.tags || []).includes(todayTag)) : hs;
+  const pendingGood = shown.filter(h => h.kind !== 'bad' && getCount(h.id, k) < effectiveTarget(h, k));
 
   return `
   <header class="top">
@@ -158,6 +172,16 @@ function viewToday() {
     <div class="xs op6 mt-s">— ${esc(q.author)}</div>
   </section>
 
+  ${hs.length ? `<section class="card white mt">
+    <div class="row between"><div class="eyebrow">${t('energy.label')}</div><span class="xs muted">${t('freeze.badge', { n: A.freezesAvailable() })}</span></div>
+    <div class="seg mt-s" style="background:var(--pill-bg)">
+      <button type="button" data-act="set-energy" data-v="high" class="${energy === 'high' ? 'on' : ''}">${t('energy.high')}</button>
+      <button type="button" data-act="set-energy" data-v="normal" class="${energy === 'normal' ? 'on' : ''}">${t('energy.normal')}</button>
+      <button type="button" data-act="set-energy" data-v="low" class="${energy === 'low' ? 'on' : ''}">${t('energy.low')}</button>
+    </div>
+    ${energy === 'low' ? `<div class="low-banner mt-s">${t('energy.lowBanner')}</div>` : ''}
+  </section>` : ''}
+
   ${rem ? `<section class="card colored mt" style="background:var(--lime)" data-act="open-goal" data-id="${rem.goal.id}">
       <div class="eyebrow">${esc(t('today.whyTitle', { title: rem.goal.title }))}</div>
       <div class="h3 mt-s">“${esc(rem.goal.why)}”</div>
@@ -165,6 +189,8 @@ function viewToday() {
     </section>` : ''}
 
   ${allTags.length ? `<div class="chips mt">${[`<button class="chip ${!todayTag ? 'on' : ''}" data-act="filter-tag" data-v="">${t('today.allTags')}</button>`, ...allTags.map(tg => `<button class="chip ${todayTag === tg ? 'on' : ''}" data-act="filter-tag" data-v="${esc(tg)}">#${esc(tg)}</button>`)].join('')}</div>` : ''}
+
+  ${pendingGood.length ? `<button class="btn ghost mt-s" style="border:1.5px solid var(--line)" data-act="start-routine">${t('routine.start', { n: pendingGood.length })}</button>` : ''}
 
   ${shown.length ? `<div class="stack mt">${shown.map(habitCard).join('')}</div>` : emptyToday(all.length)}
 
@@ -177,7 +203,7 @@ function viewToday() {
   </section>
 
   <section class="card white mt">
-    <div class="row between">
+    <div class="row between gap-s">
       <div>
         <div class="eyebrow">${t('journal.title')}</div>
         <div class="b mt-xs">${t('journal.prompt')}</div>
@@ -198,15 +224,18 @@ function emptyToday(hasAny) {
     <div class="h3">${t('today.emptyTitle')}</div>
     <div class="muted sm mt-s">${t('today.emptySub')}</div>
     <button class="btn mt" data-act="add-habit">${t('today.btnAdd')}</button>
+    <button class="btn ghost mt-s" data-act="open-challenges" style="border:1.5px solid var(--line)">${t('chal.btn')}</button>
     <button class="btn ghost mt-s" data-act="sample" style="border:1.5px solid var(--line)">${t('today.btnSample')}</button>
   </div>`;
 }
 
 function habitCard(h) {
-  const now = today(), k = dkey(now), c = colorsOf(h), cnt = getCount(h.id, k), tgt = h.target || 1, done = cnt >= tgt;
+  const now = today(), k = dkey(now), c = colorsOf(h), cnt = getCount(h.id, k), low = isLowEnergy(k);
+  const tgt = effectiveTarget(h, k), done = cnt >= tgt;
   const st = A.currentStreak(h);
   const label = (h.kind === 'bad' ? t('habit.badLabel') : catLabel(h.cat)) + (h.time ? ` · ${h.time}` : '');
   const sub = h.kind === 'bad' ? t('habit.streakBad', { n: st }) : t('habit.streakGood', { n: st });
+  const minLine = low ? `<div class="xs b mt-xs" style="opacity:.92">${t('energy.minPrefix')}${esc(h.minVersion || t('energy.defaultMin'))}</div>` : '';
   let extra = `<div class="sm mt-xs">${sub}</div>`;
   if (tgt > 1 && tgt <= 12) extra = `<div class="dots">${Array.from({ length: tgt }, (_, i) => `<i class="${i < cnt ? 'on' : ''}"></i>`).join('')}</div><div class="xs op8 mt-xs">${cnt}/${tgt} ${esc(h.unit)} · ${sub}</div>`;
   else if (tgt > 12) extra = `<div class="progress mt-s"><i style="width:${Math.min(100, cnt / tgt * 100)}%"></i></div><div class="xs op8 mt-xs">${cnt}/${tgt} ${esc(h.unit)} · ${sub}</div>`;
@@ -217,12 +246,43 @@ function habitCard(h) {
       <div class="grow" data-act="open-habit" data-id="${h.id}">
         <div class="eyebrow">${esc(label)}</div>
         <div class="htitle">${esc(h.name)}</div>
+        ${minLine}
         ${extra}
         ${tags}
       </div>
-      <button class="chk ${done ? 'on' : ''}" style="--chk-fg:${c.bg}" data-act="check" data-id="${h.id}" aria-label="Check-in ${esc(h.name)}"><span>${inner}</span></button>
+      <div class="row gap-s">
+        ${h.kind === 'bad' ? `<button class="sos-pill" data-act="open-sos" data-id="${h.id}">${t('sos.btn')}</button>` : ''}
+        <button class="chk ${done ? 'on' : ''}" style="--chk-fg:${c.bg}" data-act="check" data-id="${h.id}" aria-label="Check-in ${esc(h.name)}"><span>${inner}</span></button>
+      </div>
     </div>
   </article>`;
+}
+
+/* ---------- 5-Pillar Life Radar SVG ---------- */
+function radarSVG(cur, prev) {
+  const cx = 170, cy = 122, R = 68;
+  const pt = (i, r) => {
+    const ang = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+    return [cx + r * Math.cos(ang), cy + r * Math.sin(ang)];
+  };
+  const poly = vals => A.PILLAR_KEYS.map((k, i) => pt(i, Math.max(8, (vals[k] / 100) * R)).map(n => n.toFixed(1)).join(',')).join(' ');
+  const rings = [0.33, 0.66, 1].map(f => `<polygon points="${A.PILLAR_KEYS.map((_, i) => pt(i, R * f).map(n => n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="var(--line)" stroke-width="1"/>`).join('');
+  const axes = A.PILLAR_KEYS.map((_, i) => { const [x, y] = pt(i, R); return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>`; }).join('');
+  const labels = A.PILLAR_KEYS.map((k, i) => {
+    const [x, y] = pt(i, R + 18);
+    const anchor = Math.abs(x - cx) < 10 ? 'middle' : (x < cx ? 'end' : 'start');
+    return `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="${anchor}" font-size="11" font-weight="800" fill="var(--ink)">${esc(catLabel(k))} ${cur[k]}</text>`;
+  }).join('');
+  const dots = A.PILLAR_KEYS.map((k, i) => {
+    const [x, y] = pt(i, Math.max(8, (cur[k] / 100) * R));
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="#6C4CF1"/>`;
+  }).join('');
+  return `<div class="radar-wrap"><svg viewBox="0 0 340 244" width="340" height="244" style="max-width:100%;height:auto;overflow:visible">
+    ${rings}${axes}
+    <polygon points="${poly(prev)}" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.7"/>
+    <polygon points="${poly(cur)}" fill="rgba(108,76,241,0.28)" stroke="#6C4CF1" stroke-width="2.5" stroke-linejoin="round"/>
+    ${dots}${labels}
+  </svg></div>`;
 }
 
 /* ---------- Tab: Dashboard ---------- */
@@ -256,6 +316,9 @@ function viewDash() {
   }).join('');
   const mAvg = A.avgMood(14);
 
+  const curP = A.lifePillars(14, 0), prevP = A.lifePillars(14, 14);
+  const sortedP = [...A.PILLAR_KEYS].sort((a, b) => curP[b] - curP[a]);
+
   return head + `
   <section class="card colored mt row gap" style="background:var(--yellow)">
     <svg width="110" height="110" viewBox="0 0 120 120" style="flex:0 0 auto">
@@ -272,8 +335,18 @@ function viewDash() {
 
   <div class="grid2 mt">
     <div class="card dark"><div class="eyebrow">${t('dash.curStreak')}</div><div class="big mt-s">${curBest}<span class="sm"> ${t('dash.days')}</span></div><div class="xs op6 mt-xs">${t('dash.bestStreak', { n: best })}</div></div>
-    <div class="card colored" style="background:var(--lime)"><div class="eyebrow">${t('dash.rate30')}</div><div class="big mt-s">${pct(r30)}</div><div class="xs op6 mt-xs">${t('dash.checkins', { n: A.totalCheckins() })}</div></div>
+    <div class="card colored" style="background:var(--lime)"><div class="eyebrow">${t('dash.rate30')}</div><div class="big mt-s">${pct(r30)}</div><div class="xs op6 mt-xs">${t('dash.checkins', { n: A.totalCheckins() })}${state.sosWins ? ` · ${t('sos.winsStat', { n: state.sosWins })}` : ''}</div></div>
   </div>
+
+  <section class="card white mt">
+    <div class="b">${t('radar.title')}</div>
+    <div class="xs muted mt-xs">${t('radar.sub')}</div>
+    ${radarSVG(curP, prevP)}
+    <div class="row between xs b mt-s">
+      <span>${t('radar.strong', { cat: catLabel(sortedP[0]) })}</span>
+      <span class="muted">${t('radar.weak', { cat: catLabel(sortedP[sortedP.length - 1]) })}</span>
+    </div>
+  </section>
 
   <section class="card white mt">
     <div class="row between"><div class="b">${t('dash.last7')}</div><span class="xs muted">${t('dash.pctDone')}</span></div>
@@ -282,7 +355,7 @@ function viewDash() {
 
   <div class="section-title">${t('dash.history')}</div>
   <div class="chips">${hs.map(h => `<button class="chip ${h.id === dashHabit ? 'on' : ''}" data-act="dash-habit" data-id="${h.id}">${esc(h.name)}</button>`).join('')}</div>
-  <section class="card mt-s" style="background:${sc.bg};color:${sc.fg}">
+  <section class="card mt-s" ${sc.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${sc.bg};color:${sc.fg}">
     <div class="row between"><div><div class="b">${esc(sel.name)}</div><div class="xs op8">${t('dash.weeks15', { freq: daysText(sel.days) })}</div></div>
       <button class="arrow" data-act="open-habit" data-id="${sel.id}" aria-label="Details">↗</button></div>
     ${heatmap(sel, false)}
@@ -318,7 +391,8 @@ function heatmap(h, editable, weeks = 15) {
       if (!A.isScheduled(h, d)) bg = rgba(fg, 0.06);
       else {
         const cnt = getCount(h.id, k), tgt = h.target || 1;
-        bg = rgba(fg, cnt >= tgt ? 1 : cnt > 0 ? 0.5 : 0.2);
+        const done = A.isDoneOrFrozen(h, d);
+        bg = rgba(fg, done ? 1 : cnt > 0 ? 0.5 : 0.2);
         if (editable) attrs = `data-act="toggle-day" data-id="${h.id}" data-k="${k}"`;
       }
     }
@@ -385,7 +459,8 @@ function viewInsight() {
   return `
   <header class="top"><div class="top-title">${t('insight.title')}</div><span class="xs muted">${t('insight.offline')}</span></header>
   <div class="h2 mt" style="font-size:34px">${t('insight.h2')}</div>
-  ${rep ? `<section class="card dark mt">
+  ${rep ? `<button class="btn mt" data-act="open-review">${t('rev.btn')}</button>
+    <section class="card dark mt">
       <div class="row between"><span class="eyebrow">${t('insight.weekRep')}</span><span class="tag light">${t('insight.checkinsTag', { n: rep.checkins })}</span></div>
       <div class="row gap mt-s end">
         <div class="big" style="font-size:44px">${pct(rep.r)}</div>
@@ -443,6 +518,7 @@ function viewMe() {
 
   <div class="section-title">${t('me.dataSec')}</div>
   <section class="card white">
+    <button class="check-row" style="padding-left:0" data-act="open-challenges"><span class="grow b">${t('chal.btn')}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-journals"><span class="grow b">${t('me.journalHistory', { n: jCount })}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="export"><span class="grow b">${t('me.export')}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="import"><span class="grow b">${t('me.import')}</span>›</button>
@@ -457,6 +533,236 @@ function viewMe() {
     <div class="xs op8 mt-s">${t('me.installNote')}</div>
   </section>
   <div class="center xs muted mt-l">${t('me.footer')}</div>`;
+}
+
+/* ================= Sheet: SOS 90 giây (cho thói quen xấu) ================= */
+function openSOS(id) {
+  const h = findHabit(id); if (!h) return;
+  const st = A.currentStreak(h);
+  const goal = state.goals.find(g => !g.doneAt && g.why);
+  let left = 90;
+  sheetMode();
+  openSheet(`
+    <div class="sheet-head"><h2 class="h2">${t('sos.title')}</h2><button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button></div>
+    <div class="sm muted mt-s">${t('sos.sub')}</div>
+    <section class="card dark mt center">
+      <div class="eyebrow">${esc(h.name)}</div>
+      <div class="breath-ring">
+        <svg viewBox="0 0 160 160" width="164" height="164">
+          <circle cx="80" cy="80" r="70" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="10"/>
+          <circle id="sos-arc" cx="80" cy="80" r="70" fill="none" stroke="#E0524A" stroke-width="10" stroke-linecap="round" stroke-dasharray="439.8" stroke-dashoffset="0" transform="rotate(-90 80 80)"/>
+        </svg>
+        <div id="sos-sec" class="timer-big">90</div>
+      </div>
+      <div id="sos-cue" class="b sm">${t('sos.inhale')}</div>
+      <div class="xs op6 mt-s">${t('sos.stake', { n: st })}</div>
+    </section>
+    ${goal ? `<div class="why mt"><div class="eyebrow muted">${esc(goal.title)}</div><div class="h3 mt-xs" style="font-size:17px">“${esc(goal.why)}”</div></div>` : ''}
+    <button class="btn mt" data-act="sos-win">${t('sos.winBtn')}</button>
+  `, s => {
+    const cues = [t('sos.inhale'), t('sos.hold'), t('sos.exhale')];
+    activeTimer = setInterval(() => {
+      left = Math.max(0, left - 1);
+      const secEl = $('#sos-sec', s), arcEl = $('#sos-arc', s), cueEl = $('#sos-cue', s);
+      if (!secEl) return stopTimer();
+      secEl.textContent = left;
+      arcEl.setAttribute('stroke-dashoffset', (439.8 * (1 - left / 90)).toFixed(1));
+      cueEl.textContent = left === 0 ? t('sos.doneTitle') : cues[Math.floor((90 - left) / 4) % 3];
+      if (left === 0) stopTimer();
+    }, 1000);
+  });
+}
+
+/* ================= Sheet: Chạy Routine (Focus Timer nối tiếp) ================= */
+function openRoutine() {
+  const now = today(), k = dkey(now);
+  const hs = A.activeHabits().filter(h => A.isScheduled(h, now) && h.kind !== 'bad' && getCount(h.id, k) < effectiveTarget(h, k));
+  const list = todayTag ? hs.filter(h => (h.tags || []).includes(todayTag)) : hs;
+  if (!list.length) return toast(t('routine.allDone'));
+  let idx = 0, secs = isLowEnergy(k) ? 120 : 300, running = false;
+
+  const fmtMMSS = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+  const draw = () => {
+    stopTimer();
+    if (idx >= list.length) { closeSheet(); render(); return toast(t('routine.allDone')); }
+    const h = list[idx], c = colorsOf(h), low = isLowEnergy(k);
+    const title = low && h.minVersion ? h.minVersion : h.name;
+    openSheet(`
+      <div class="sheet-head"><h2 class="h2">${t('routine.title')}</h2><button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button></div>
+      <section class="card mt center" ${c.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${c.bg};color:${c.fg}">
+        <div class="eyebrow">${t('routine.step', { a: idx + 1, b: list.length })}</div>
+        <div class="h2 mt-s">${esc(title)}</div>
+        ${low ? `<div class="xs op8 mt-xs">${esc(h.name)}</div>` : ''}
+        <div id="rt-clock" class="timer-big mt-l">${fmtMMSS(secs)}</div>
+        <div class="row gap-s mt" style="justify-content:center">
+          ${[2, 5, 10, 20].map(m => `<button type="button" class="pill" data-rt-min="${m}">${m}m</button>`).join('')}
+        </div>
+        <button type="button" id="rt-toggle" class="btn mt" style="background:rgba(0,0,0,.22);color:${c.fg}">${running ? t('routine.pause') : t('routine.play')}</button>
+      </section>
+      <button type="button" id="rt-done" class="btn mt">${t('routine.doneNext')}</button>
+      <button type="button" id="rt-skip" class="btn ghost mt-s">${t('routine.skip')}</button>
+    `, s => {
+      const syncBtn = () => { const b = $('#rt-toggle', s); if (b) b.textContent = running ? t('routine.pause') : t('routine.play'); };
+      const tick = () => {
+        activeTimer = setInterval(() => {
+          secs = Math.max(0, secs - 1);
+          const cl = $('#rt-clock', s); if (!cl) return stopTimer();
+          cl.textContent = fmtMMSS(secs);
+          if (secs === 0) { running = false; stopTimer(); syncBtn(); }
+        }, 1000);
+      };
+      $('#rt-toggle', s).addEventListener('click', () => {
+        running = !running;
+        if (running) { if (secs === 0) secs = 120; tick(); } else stopTimer();
+        syncBtn();
+      });
+      $$('[data-rt-min]', s).forEach(b => b.addEventListener('click', () => {
+        running = false; stopTimer(); secs = parseInt(b.dataset.rtMin, 10) * 60;
+        $('#rt-clock', s).textContent = fmtMMSS(secs); syncBtn();
+      }));
+      $('#rt-done', s).addEventListener('click', () => {
+        setToday(h.id, effectiveTarget(h, k));
+        idx++; running = false; secs = low ? 120 : 300; render(); draw();
+      });
+      $('#rt-skip', s).addEventListener('click', () => { idx++; running = false; secs = low ? 120 : 300; draw(); });
+    });
+  };
+  sheetMode();
+  draw();
+}
+
+/* ================= Sheet: Kho thử thách 7 / 21 / 30 ngày ================= */
+function challengePacks() {
+  const en = getLang() === 'en';
+  return [
+    {
+      id: 'morning7', days: 7, cat: 'health',
+      title: en ? '7-Day Morning Reset' : '7 ngày Sáng khỏe & Tỉnh táo',
+      desc: en ? 'Wake up with water, 5-min stretch, and zero phone for the first 30 min.' : 'Uống nước ngay khi dậy, vận động 5 phút và không cầm điện thoại 30 phút đầu.',
+      habits: [
+        { name: en ? 'Drink water upon waking' : 'Uống 1 cốc nước khi thức dậy', minVersion: en ? 'Take 3 sips' : 'Uống 3 ngụm nước', kind: 'good', cat: 'health', tags: [en ? 'Morning' : 'Buổi sáng'] },
+        { name: en ? 'Stretch 5 minutes' : 'Giãn cơ 5 phút', minVersion: en ? 'Stretch 1 minute' : 'Giãn cơ 1 phút', kind: 'good', cat: 'health', tags: [en ? 'Morning' : 'Buổi sáng', en ? '2-min' : '2 phút'] },
+        { name: en ? 'No phone for first 30 min' : 'Không cầm điện thoại 30 phút đầu', minVersion: en ? 'No phone for 10 min' : 'Không cầm điện thoại 10 phút đầu', kind: 'bad', cat: 'mind', tags: [en ? 'Morning' : 'Buổi sáng', en ? 'Priority' : 'Quan trọng'] },
+      ],
+    },
+    {
+      id: 'detox21', days: 21, cat: 'mind',
+      title: en ? '21-Day Late-Night Phone Detox' : '21 ngày Cai điện thoại khuya',
+      desc: en ? 'Reclaim deep sleep by cutting late scrolling and winding down calmly.' : 'Lấy lại giấc ngủ sâu bằng cách bỏ lướt MXH khuya và thư giãn 5 phút trước khi ngủ.',
+      habits: [
+        { name: en ? 'No phone after 10:30 PM' : 'Không dùng điện thoại sau 22h30', minVersion: en ? 'Phone across the room' : 'Để điện thoại xa giường', kind: 'bad', cat: 'mind', tags: [en ? 'Evening' : 'Buổi tối', en ? 'Priority' : 'Quan trọng'] },
+        { name: en ? 'Deep breathing 3 minutes' : 'Thở sâu 3 phút trước khi ngủ', minVersion: en ? '5 slow breaths' : '5 nhịp thở chậm', kind: 'good', cat: 'mind', tags: [en ? 'Evening' : 'Buổi tối', en ? '2-min' : '2 phút'] },
+      ],
+    },
+    {
+      id: 'read30', days: 30, cat: 'study',
+      title: en ? '30-Day Deep Reading' : '30 ngày Đọc sách mỗi ngày',
+      desc: en ? 'Build a lifelong learning habit with 10 pages a day and 1-line takeaways.' : 'Xây thói quen tự học bền bỉ với 10 trang mỗi ngày.',
+      habits: [
+        { name: en ? 'Read 10 pages' : 'Đọc 10 trang sách', minVersion: en ? 'Read 1 page' : 'Đọc 1 trang sách', kind: 'good', cat: 'study', tags: [en ? 'Evening' : 'Buổi tối'] },
+      ],
+    },
+    {
+      id: 'money21', days: 21, cat: 'finance',
+      title: en ? '21-Day Money Clarity' : '21 ngày Kỷ luật tài chính',
+      desc: en ? 'Track daily spending and skip impulse purchases for 3 weeks.' : 'Ghi chi tiêu cuối ngày và tránh mua sắm bốc đồng trong 3 tuần.',
+      habits: [
+        { name: en ? 'Log daily expenses' : 'Ghi chi tiêu cuối ngày', minVersion: en ? 'Check balance' : 'Xem nhanh số dư', kind: 'good', cat: 'finance', tags: [en ? 'Evening' : 'Buổi tối', en ? '2-min' : '2 phút'] },
+        { name: en ? 'No impulse buying' : 'Không mua sắm bốc đồng', minVersion: en ? 'Wait 24h before buying' : 'Chờ 24h trước khi mua', kind: 'bad', cat: 'finance', tags: [en ? 'Priority' : 'Quan trọng'] },
+      ],
+    },
+  ];
+}
+
+function openChallenges() {
+  const packs = challengePacks();
+  sheetMode();
+  openSheet(`
+    <div class="sheet-head"><h2 class="h2">${t('chal.title')}</h2><button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button></div>
+    <div class="sm muted mt-s">${t('chal.sub')}</div>
+    <div class="mt" style="display:flex;flex-direction:column;gap:12px">
+      ${packs.map(p => {
+        const c = CATS[p.cat] || CATS.health;
+        return `<article class="card" ${c.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${c.bg};color:${c.fg}">
+          <span class="tag">${p.days} ${t('dash.days')} · ${catLabel(p.cat)}</span>
+          <div class="h3 mt-s" style="font-size:22px">${esc(p.title)}</div>
+          <div class="sm op8 mt-xs">${esc(p.desc)}</div>
+          <button class="btn sm mt" style="background:rgba(0,0,0,.25);color:${c.fg}" data-act="apply-challenge" data-id="${p.id}">${t('chal.apply')}</button>
+        </article>`;
+      }).join('')}
+    </div>
+  `);
+}
+
+function applyChallenge(packId) {
+  const pack = challengePacks().find(p => p.id === packId); if (!pack) return;
+  const now = today(), created = dkey(now), habitIds = [];
+  for (const h of pack.habits) {
+    const existing = state.habits.find(x => !x.archived && x.name.toLowerCase() === h.name.toLowerCase());
+    if (existing) habitIds.push(existing.id);
+    else {
+      const id = uid();
+      state.habits.push({ id, created, archived: false, days: [0, 1, 2, 3, 4, 5, 6], target: 1, unit: '', time: '', ...h });
+      habitIds.push(id);
+    }
+  }
+  state.goals.push({
+    id: uid(), title: pack.title, why: pack.desc, cat: pack.cat, type: 'number',
+    start: 0, current: 0, target: pack.days, unit: t('dash.days'),
+    deadline: dkey(addDays(now, pack.days)), created, habitIds, milestones: [],
+    history: [{ d: created, v: 0 }],
+  });
+  save(); closeSheet(); tab = 'today'; render();
+  toast(t('chal.added', { title: pack.title }));
+}
+
+/* ================= Sheet: Review Tuần 3 bước (60 giây) ================= */
+function openWeeklyReview(step = 1) {
+  const rep = A.weeklyReport(); if (!rep) return;
+  const curP = A.lifePillars(14, 0), sortedP = [...A.PILLAR_KEYS].sort((a, b) => curP[b] - curP[a]);
+  const topIns = A.insights().find(x => x.kind !== 'daily') || A.insights()[0];
+  const weakH = rep.worst ? rep.worst.h : null;
+
+  let body = '';
+  if (step === 1) {
+    body = `
+      <div class="h2 mt-s">${t('rev.c1Title')}</div>
+      <section class="card colored mt center" style="background:var(--yellow)">
+        <span class="tag">Momentum Score</span>
+        <div class="big mt-s" style="font-size:56px">${A.momentumScore()}</div>
+        <div class="b mt-xs">${pct(rep.r)} · ${t('insight.checkinsTag', { n: rep.checkins })}</div>
+      </section>
+      <div class="grid2 mt">
+        <div class="card white"><div class="xs muted">${t('radar.strong', { cat: '' }).replace(':', '')}</div><div class="h3 mt-xs">${catLabel(sortedP[0])}</div><div class="xs muted">${curP[sortedP[0]]}%</div></div>
+        <div class="card white"><div class="xs muted">${t('radar.weak', { cat: '' }).replace(':', '')}</div><div class="h3 mt-xs">${catLabel(sortedP[sortedP.length - 1])}</div><div class="xs muted">${curP[sortedP[sortedP.length - 1]]}%</div></div>
+      </div>
+      <button class="btn mt-l" data-act="review-step" data-v="2">${t('rev.next')}</button>`;
+  } else if (step === 2) {
+    body = `
+      <div class="h2 mt-s">${t('rev.c2Title')}</div>
+      <section class="card mt" style="background:var(--violet);color:#fff">
+        <span class="tag">${t(`insight.tag.${topIns.kind}`)}</span>
+        <div class="h3 mt-s" style="font-size:24px">${esc(topIns.title)}</div>
+        <div class="sm op8 mt-s" style="line-height:1.5">${esc(topIns.body)}</div>
+      </section>
+      <div class="card white mt sm">${esc(rep.tip)}</div>
+      <button class="btn mt-l" data-act="review-step" data-v="3">${t('rev.next')}</button>`;
+  } else {
+    body = `
+      <div class="h2 mt-s">${t('rev.c3Title')}</div>
+      <div class="mt" style="display:flex;flex-direction:column;gap:10px">
+        ${weakH ? `<button class="check-row" data-act="rev-shrink" data-id="${weakH.id}"><span class="grow b">${t('rev.actShrink', { name: esc(weakH.name) })}</span>›</button>
+        <button class="check-row" data-act="rev-morning" data-id="${weakH.id}"><span class="grow b">${t('rev.actMorning', { name: esc(weakH.name) })}</span>›</button>` : ''}
+        <button class="check-row" data-act="open-challenges"><span class="grow b">${t('chal.btn')}</span>›</button>
+        <button class="btn mt-s" data-act="close-sheet">${t('rev.actKeep')}</button>
+      </div>`;
+  }
+  sheetMode();
+  openSheet(`
+    <div class="step-dots">${[1, 2, 3].map(n => `<i class="${n <= step ? 'on' : ''}"></i>`).join('')}</div>
+    <div class="sheet-head"><span class="eyebrow muted">${t('rev.step', { n: step })}</span><button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button></div>
+    ${body}
+  `);
 }
 
 /* ================= Sheet: lịch sử nhật ký biết ơn ================= */
@@ -478,10 +784,13 @@ function openJournals() {
 /* ================= Sheet: chi tiết thói quen ================= */
 function openHabit(id) {
   const h = findHabit(id); if (!h) return closeSheet();
-  const c = colorsOf(h), now = today(), k = dkey(now), cnt = getCount(id, k), tgt = h.target || 1;
+  const c = colorsOf(h), now = today(), k = dkey(now), cnt = getCount(id, k), tgt = effectiveTarget(h, k);
   const wd = A.weekdayStats(h, 56);
   const goals = state.goals.filter(g => (g.habitIds || []).includes(id));
   const sched = A.isScheduled(h, now);
+  const freezes = A.freezesAvailable();
+  const canFreeze = A.brokeYesterday(h) && freezes > 0;
+  const curReason = state.missReasons && state.missReasons[k] && state.missReasons[k][id];
 
   const todayCtl = tgt === 1
     ? `<button class="btn ${cnt >= 1 ? 'ghost' : ''}" data-act="set-today" data-id="${id}" data-v="${cnt >= 1 ? 0 : 1}">${cnt >= 1 ? t('hdetail.unmark') : (h.kind === 'bad' ? t('hdetail.markBad') : t('hdetail.markGood'))}</button>`
@@ -496,6 +805,7 @@ function openHabit(id) {
       <div class="row between start"><span class="eyebrow">${h.kind === 'bad' ? t('habit.badLabel') : catLabel(h.cat)} · ${daysText(h.days)}${h.time ? ' · ' + h.time : ''}</span>
         <button class="arrow" data-act="close-sheet" aria-label="Close">✕</button></div>
       <div class="h2 mt-s">${esc(h.name)}</div>
+      ${h.minVersion ? `<div class="xs op8 mt-xs">${t('energy.minPrefix')}${esc(h.minVersion)}</div>` : ''}
       ${(h.tags || []).length ? `<div class="htags">${h.tags.map(tg => `<span class="htag ${c.fg === '#151515' ? 'dark' : ''}">#${esc(tg)}</span>`).join('')}</div>` : ''}
       <div class="grid2 mt">
         <div><div class="big">${A.currentStreak(h)}</div><div class="xs op8">${t('hdetail.cur')}</div></div>
@@ -505,8 +815,13 @@ function openHabit(id) {
       </div>
     </section>
 
+    ${canFreeze ? `<button class="btn mt" style="background:var(--violet);color:#fff" data-act="use-freeze" data-id="${id}">${t('freeze.useBtn', { n: freezes })}</button>` : ''}
+
     <div class="section-title">${t('hdetail.today')} ${sched ? '' : t('hdetail.notSched')}</div>
     ${todayCtl}
+
+    ${sched && cnt < tgt ? `<div class="section-title">${t('miss.sec')}</div>
+      <div class="chips wrap">${MISS_KEYS.map(r => `<button class="chip ${curReason === r ? 'on' : ''}" data-act="miss-reason" data-id="${id}" data-v="${r}">${t(`miss.${r}`)}</button>`).join('')}</div>` : ''}
 
     <div class="section-title">${t('hdetail.histTitle')}</div>
     <section class="card" ${c.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${c.bg};color:${c.fg}">${heatmap(h, true)}</section>
@@ -527,7 +842,7 @@ function openHabit(id) {
 
 /* ================= Sheet: form thói quen ================= */
 function habitForm(id) {
-  const h = id ? findHabit(id) : { name: '', kind: 'good', cat: 'health', tags: [], days: [0, 1, 2, 3, 4, 5, 6], target: 1, unit: '', time: '' };
+  const h = id ? findHabit(id) : { name: '', minVersion: '', kind: 'good', cat: 'health', tags: [], days: [0, 1, 2, 3, 4, 5, 6], target: 1, unit: '', time: '' };
   const isNew = !id;
   const en = getLang() === 'en';
   const ideas = en
@@ -553,6 +868,8 @@ function habitForm(id) {
       <div class="field"><label for="hf-name">${t('hform.name')}</label>
         <input id="hf-name" class="input" name="name" required maxlength="60" placeholder="${esc(t('hform.namePh'))}" value="${esc(h.name)}">
         ${isNew ? `<div class="chips wrap mt-s" id="ideas"></div>` : ''}</div>
+      <div class="field"><label for="hf-min">${t('hform.minVer')}</label>
+        <input id="hf-min" class="input" name="minVersion" maxlength="60" placeholder="${esc(t('hform.minPh'))}" value="${esc(h.minVersion || '')}"></div>
       <div class="field"><label>${t('hform.cat')}</label>
         <div class="chips wrap" data-group="cat">${Object.entries(CATS).map(([k]) => `<button type="button" class="chip ${h.cat === k ? 'on' : ''}" data-v="${k}">${catLabel(k)}</button>`).join('')}</div></div>
       <div class="field"><label>${t('hform.tags')}</label>
@@ -605,7 +922,7 @@ function habitForm(id) {
       const kind = choice(s, 'kind') || 'good';
       const tags = multi(s, 'tags');
       const data = {
-        name, kind, cat: choice(s, 'cat') || 'health', tags, days,
+        name, minVersion: form.minVersion.value.trim(), kind, cat: choice(s, 'cat') || 'health', tags, days,
         target: kind === 'bad' ? 1 : Math.max(1, Math.min(9999, parseInt(form.target.value, 10) || 1)),
         unit: kind === 'bad' ? '' : form.unit.value.trim(), time: form.time.value,
       };
@@ -647,7 +964,7 @@ function openGoal(id) {
 
   const ms = g.milestones || [];
   openSheet(`
-    <section class="card" style="background:${c.bg};color:${c.fg}">
+    <section class="card" ${c.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${c.bg};color:${c.fg}">
       <div class="row between start"><span class="eyebrow">${catLabel(g.cat)} · ${s.label}</span><button class="arrow" data-act="close-sheet" aria-label="Close">✕</button></div>
       <div class="h2 mt-s">${esc(g.title)}</div>
       <div class="row end gap mt"><div class="big" style="font-size:48px">${Math.round(p * 100)}%</div><div class="sm op8" style="padding-bottom:6px">${goalMeta(g)}</div></div>
@@ -739,14 +1056,16 @@ function celebrate(h) {
   const now = today();
   const sched = A.activeHabits().filter(x => A.isScheduled(x, now));
   if ([7, 14, 21, 30, 50, 66, 100, 200, 365].includes(st)) return toast(t('toast.milestone', { n: st, name: h.name }));
-  if (sched.length > 1 && sched.every(x => A.isDone(x, now))) return toast(t('toast.allDone'));
+  if (sched.length > 1 && sched.every(x => getCount(x.id, dkey(now)) >= effectiveTarget(x, dkey(now)))) return toast(t('toast.allDone'));
   const keys = ['toast.c1', 'toast.c2', 'toast.c3', 'toast.c4'];
   toast(t(keys[Math.floor(Math.random() * keys.length)], { n: st }));
 }
 
 function setToday(id, v) {
-  const h = findHabit(id), k = dkey(), tgt = h.target || 1, before = getCount(id, k);
-  setCount(id, k, Math.max(0, v));
+  const h = findHabit(id), k = dkey(), tgt = effectiveTarget(h, k), fullTgt = h.target || 1, before = getCount(id, k);
+  // Nếu ở chế độ Pin yếu và hoàn thành bản rút gọn, lưu đủ fullTgt để streak luôn tính đúng!
+  const stored = (isLowEnergy(k) && v >= tgt) ? fullTgt : Math.max(0, v);
+  setCount(id, k, stored);
   if (before < tgt && v >= tgt) celebrate(h);
 }
 
@@ -779,6 +1098,36 @@ const actions = {
   'set-lang': el => { setLang(el.dataset.v); render(); toast(t(el.dataset.v === 'en' ? 'toast.langEn' : 'toast.langVi')); },
   'toggle-lang': () => { const next = getLang() === 'en' ? 'vi' : 'en'; setLang(next); render(); toast(t(next === 'en' ? 'toast.langEn' : 'toast.langVi')); },
   'set-theme': el => { setTheme(el.dataset.v); render(); toast(t(el.dataset.v === 'dark' ? 'toast.themeDark' : 'toast.themeLight')); },
+  'set-energy': el => { state.energy ||= {}; state.energy[dkey()] = el.dataset.v; save(); render(); },
+  'open-sos': el => openSOS(el.dataset.id),
+  'sos-win': () => { state.sosWins = (state.sosWins || 0) + 1; save(); closeSheet(); render(); toast(t('sos.toast')); },
+  'start-routine': () => openRoutine(),
+  'open-challenges': () => openChallenges(),
+  'apply-challenge': el => applyChallenge(el.dataset.id),
+  'open-review': () => openWeeklyReview(1),
+  'review-step': el => openWeeklyReview(parseInt(el.dataset.v, 10)),
+  'rev-shrink': el => {
+    const h = findHabit(el.dataset.id); if (!h) return;
+    if ((h.target || 1) > 1) h.target = Math.max(1, Math.ceil(h.target / 2));
+    else h.minVersion = h.minVersion || t('energy.defaultMin');
+    save(); closeSheet(); render(); toast(t('rev.applied'));
+  },
+  'rev-morning': el => {
+    const h = findHabit(el.dataset.id); if (!h) return;
+    h.time = '07:00'; save(); closeSheet(); render(); toast(t('rev.applied'));
+  },
+  'use-freeze': el => {
+    const yKey = dkey(addDays(today(), -1));
+    freezeDay(el.dataset.id, yKey);
+    refresh(); toast(t('freeze.used'));
+  },
+  'miss-reason': el => {
+    const k = dkey(), id = el.dataset.id, v = el.dataset.v;
+    const cur = state.missReasons && state.missReasons[k] && state.missReasons[k][id];
+    setMissReason(id, k, cur === v ? null : v);
+    refresh();
+    if (cur !== v) toast(t('miss.saved'));
+  },
   'save-journal': () => {
     const inp = $('#journal-input'); if (!inp) return;
     const val = inp.value.trim(), k = dkey();
@@ -792,7 +1141,7 @@ const actions = {
   'edit-habit': el => habitForm(el.dataset.id),
   'open-habit': el => openHabit(el.dataset.id),
   'check': el => {
-    const h = findHabit(el.dataset.id), k = dkey(), cnt = getCount(h.id, k), tgt = h.target || 1;
+    const h = findHabit(el.dataset.id), k = dkey(), cnt = getCount(h.id, k), tgt = effectiveTarget(h, k);
     if (tgt > 12) return openHabit(h.id);
     setToday(h.id, cnt >= tgt ? 0 : cnt + 1); render();
   },

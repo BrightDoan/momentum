@@ -1,5 +1,5 @@
 // Service worker: cache app để chạy offline. Đổi VERSION mỗi lần cập nhật code.
-const VERSION = 'momentum-v1.3.0';
+const VERSION = 'momentum-v2.0.1';
 const ASSETS = [
   './', './index.html', './css/style.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/i18n.js', './js/analytics.js', './js/quotes.js', './js/sample.js',

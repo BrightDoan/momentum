@@ -107,7 +107,7 @@ const STR = {
     'me.installSec': 'Cài lên iPhone',
     'me.installSteps': '1. Mở app bằng <b>Safari</b><br>2. Bấm nút <b>Chia sẻ</b><br>3. Chọn <b>“Thêm vào MH chính”</b><br>4. Mở app từ biểu tượng Momentum. Chạy được cả khi không có mạng.',
     'me.installNote': 'Nên sao lưu mỗi tuần. Nếu xóa app hoặc xóa dữ liệu Safari, dữ liệu sẽ mất.',
-    'me.footer': 'Momentum v1.3 · Dữ liệu không rời khỏi điện thoại của bạn',
+    'me.footer': 'Momentum v2.0 · Dữ liệu không rời khỏi điện thoại của bạn',
 
     'hdetail.cur': 'ngày liên tiếp', 'hdetail.best': 'chuỗi dài nhất', 'hdetail.d30': '30 ngày',
     'hdetail.totalGood': 'tổng lần hoàn thành', 'hdetail.totalBad': 'tổng lần giữ được',
@@ -216,6 +216,58 @@ const STR = {
     'daily.8.body': 'Điều gì đang làm bạn chậm lại với “{goal}”? Hãy bỏ bớt 1 phiền nhiễu nhỏ hôm nay (tắt thông báo, đặt điện thoại ở phòng khác 30 phút).',
     'daily.9.title': 'Nhìn lại cuối ngày trong 1 phút',
     'daily.9.body': 'Tối nay hãy ghi 1 câu vào Nhật ký biết ơn và chọn cảm xúc thật của bạn. Tự quan sát mỗi ngày giúp bạn hiểu rõ điều gì thực sự tạo động lực.',
+
+    // v2.0: Energy + 2-min mode
+    'energy.label': 'Năng lượng hôm nay',
+    'energy.high': 'Đầy pin', 'energy.normal': 'Bình thường', 'energy.low': 'Pin yếu',
+    'energy.lowBanner': 'Chế độ Pin yếu đang bật: Mọi thói quen đã thu nhỏ về bản 2 phút để bạn giữ chuỗi mà không áp lực.',
+    'energy.minPrefix': 'Bản 2 phút: ', 'energy.defaultMin': 'Làm phiên bản 2 phút',
+    'hform.minVer': 'Phiên bản 2 phút khi mệt (tùy chọn)', 'hform.minPh': 'VD: Đi bộ 2 phút, Đọc 1 trang…',
+
+    // v2.0: SOS 90s
+    'sos.btn': 'SOS', 'sos.title': 'Cắt cơn trong 90 giây',
+    'sos.sub': 'Cơn thèm thường đạt đỉnh rồi hạ xuống trong 90 giây. Hãy thở chậm và chờ nó đi qua.',
+    'sos.inhale': 'Hít vào chậm · 4s', 'sos.hold': 'Giữ hơi · 4s', 'sos.exhale': 'Thở ra đều · 4s',
+    'sos.stake': 'Đang bảo vệ chuỗi {n} ngày sạch', 'sos.winBtn': 'Tôi đã vượt qua',
+    'sos.doneTitle': 'Bạn đã vượt qua cơn thèm', 'sos.toast': 'Tuyệt vời! Bạn vừa thắng thêm 1 cơn thèm',
+    'sos.winsStat': '{n} lần vượt cơn SOS',
+
+    // v2.0: Routine Flow
+    'routine.start': 'Chạy Routine ({n} việc)', 'routine.title': 'Chế độ tập trung',
+    'routine.step': 'Bước {a} / {b}', 'routine.play': 'Bắt đầu', 'routine.pause': 'Tạm dừng',
+    'routine.doneNext': 'Hoàn thành & Tiếp theo', 'routine.skip': 'Bỏ qua',
+    'routine.allDone': 'Bạn đã hoàn thành toàn bộ Routine hôm nay!',
+
+    // v2.0: Miss Reasons & Root Cause
+    'miss.sec': 'Nếu hôm nay lỡ · ghi lý do để app học',
+    'miss.forgot': 'Quên', 'miss.tired': 'Mệt', 'miss.busy': 'Quá bận', 'miss.unmotivated': 'Thiếu hứng',
+    'miss.saved': 'Đã ghi nhận lý do — app sẽ phân tích trong Insight',
+    'rule.rootTitle': 'Nguyên nhân gốc bỏ “{name}”: {reason}',
+    'rule.rootBody': '{pct}% số lần bạn bỏ “{name}” là do {reason}. {advice}',
+    'rule.rootAdvice.forgot': 'Hãy gắn nó ngay sau 1 thói quen đã vững (VD: sau khi đánh răng) và đặt giờ nhắc.',
+    'rule.rootAdvice.tired': 'Thử chuyển sang buổi sáng hoặc dùng Chế độ Pin yếu (2 phút) vào những ngày mệt.',
+    'rule.rootAdvice.busy': 'Rút ngắn mục tiêu xuống phiên bản 2 phút để vẫn làm được dù lịch kín.',
+    'rule.rootAdvice.unmotivated': 'Kết hợp với 1 việc bạn thích (nghe nhạc/podcast) và nhớ lại Lý do của mục tiêu.',
+
+    // v2.0: Life Radar & Streak Freeze
+    'radar.title': '5 Trụ cột Cuộc đời', 'radar.sub': '14 ngày này (tô đậm) vs 14 ngày trước (nét đứt)',
+    'radar.strong': 'Mạnh nhất: {cat}', 'radar.weak': 'Cần cân bằng: {cat}',
+    'freeze.badge': 'Vé bảo toàn chuỗi: {n}', 'freeze.useBtn': 'Dùng vé bảo toàn hôm qua ({n} vé)',
+    'freeze.used': 'Đã bảo toàn chuỗi hôm qua bằng 1 vé nghỉ hợp lệ',
+    'freeze.none': 'Giữ đều 7 ngày liên tiếp để nhận thêm vé bảo toàn chuỗi',
+
+    // v2.0: Starter Challenges & Weekly Review
+    'chal.btn': 'Kho thử thách 7 / 21 / 30 ngày', 'chal.title': 'Thử thách cài sẵn',
+    'chal.sub': 'Chọn 1 lộ trình để tự động thêm thói quen và mục tiêu tương ứng.',
+    'chal.apply': 'Bắt đầu thử thách', 'chal.added': 'Đã thêm thử thách “{title}”',
+    'rev.btn': 'Review tuần (60 giây)', 'rev.step': 'Review tuần · Bước {n}/3',
+    'rev.c1Title': 'Tuần này bạn đi được bao xa?', 'rev.c2Title': 'Phát hiện quan trọng nhất',
+    'rev.c3Title': 'Chọn 1 thay đổi cho tuần tới',
+    'rev.next': 'Tiếp theo', 'rev.done': 'Hoàn tất Review',
+    'rev.actShrink': 'Thu nhỏ “{name}” (dễ hơn 50%)',
+    'rev.actMorning': 'Đổi “{name}” sang 07:00 sáng',
+    'rev.actKeep': 'Giữ nguyên nhịp hiện tại',
+    'rev.applied': 'Đã áp dụng điều chỉnh cho tuần tới',
   },
   en: {
     'nav.today': 'Today', 'nav.dash': 'Dashboard', 'nav.goals': 'Goals', 'nav.insight': 'Insights', 'nav.me': 'Profile',
@@ -266,7 +318,7 @@ const STR = {
     'me.installSec': 'Install on iPhone',
     'me.installSteps': '1. Open this app in <b>Safari</b><br>2. Tap the <b>Share</b> button<br>3. Choose <b>“Add to Home Screen”</b><br>4. Launch Momentum from your Home Screen. Works offline.',
     'me.installNote': 'Back up weekly. Deleting the app or clearing Safari data will erase local storage.',
-    'me.footer': 'Momentum v1.3 · Your data never leaves your phone',
+    'me.footer': 'Momentum v2.0 · Your data never leaves your phone',
 
     'hdetail.cur': 'current streak', 'hdetail.best': 'best streak', 'hdetail.d30': '30-day rate',
     'hdetail.totalGood': 'total completions', 'hdetail.totalBad': 'total clean days',
@@ -375,6 +427,58 @@ const STR = {
     'daily.8.body': 'What slows you down on “{goal}”? Remove one tiny distraction today (mute notifications or put your phone in another room for 30 minutes).',
     'daily.9.title': '1-minute evening reflection',
     'daily.9.body': 'Write one line in your gratitude journal tonight and log your mood. Daily self-awareness reveals what truly fuels your motivation.',
+
+    // v2.0: Energy + 2-min mode
+    'energy.label': 'Today’s energy',
+    'energy.high': 'High', 'energy.normal': 'Normal', 'energy.low': 'Low battery',
+    'energy.lowBanner': 'Low-Battery Mode active: Every habit is scaled to its 2-minute minimum so you keep your streak without burnout.',
+    'energy.minPrefix': '2-min version: ', 'energy.defaultMin': 'Do the 2-minute version',
+    'hform.minVer': '2-minute version for low-energy days (optional)', 'hform.minPh': 'e.g. Walk 2 min, Read 1 page…',
+
+    // v2.0: SOS 90s
+    'sos.btn': 'SOS', 'sos.title': 'Ride out the urge (90s)',
+    'sos.sub': 'Most urges peak and fade within 90 seconds. Breathe slowly and let the wave pass.',
+    'sos.inhale': 'Inhale slowly · 4s', 'sos.hold': 'Hold · 4s', 'sos.exhale': 'Exhale gently · 4s',
+    'sos.stake': 'Protecting your {n}-day clean streak', 'sos.winBtn': 'I beat the urge',
+    'sos.doneTitle': 'You rode out the urge', 'sos.toast': 'Strong work! Another urge defeated',
+    'sos.winsStat': '{n} SOS urges defeated',
+
+    // v2.0: Routine Flow
+    'routine.start': 'Start Routine ({n})', 'routine.title': 'Focus Routine',
+    'routine.step': 'Step {a} of {b}', 'routine.play': 'Start', 'routine.pause': 'Pause',
+    'routine.doneNext': 'Complete & Next', 'routine.skip': 'Skip',
+    'routine.allDone': 'You finished your entire Routine for today!',
+
+    // v2.0: Miss Reasons & Root Cause
+    'miss.sec': 'Missed today? Log why so the app learns',
+    'miss.forgot': 'Forgot', 'miss.tired': 'Tired', 'miss.busy': 'Too busy', 'miss.unmotivated': 'Low drive',
+    'miss.saved': 'Reason logged — insights will adapt over time',
+    'rule.rootTitle': 'Main blocker for “{name}”: {reason}',
+    'rule.rootBody': '{pct}% of your missed days on “{name}” were due to {reason}. {advice}',
+    'rule.rootAdvice.forgot': 'Anchor it right after an established habit (e.g. after brushing teeth) and set a time.',
+    'rule.rootAdvice.tired': 'Try shifting it to the morning or switching to Low-Battery (2-min) mode on tired days.',
+    'rule.rootAdvice.busy': 'Shrink the daily target to a 2-minute version so it fits even packed days.',
+    'rule.rootAdvice.unmotivated': 'Pair it with something enjoyable (music/podcast) and revisit your Goal’s why.',
+
+    // v2.0: Life Radar & Streak Freeze
+    'radar.title': '5 Life Pillars', 'radar.sub': 'Last 14 days (filled) vs previous 14 days (dashed)',
+    'radar.strong': 'Strongest: {cat}', 'radar.weak': 'Needs balance: {cat}',
+    'freeze.badge': 'Streak Freezes: {n}', 'freeze.useBtn': 'Freeze yesterday’s miss ({n} left)',
+    'freeze.used': 'Yesterday protected with 1 Streak Freeze',
+    'freeze.none': 'Complete 7 consecutive days to earn a Streak Freeze',
+
+    // v2.0: Starter Challenges & Weekly Review
+    'chal.btn': '7 / 21 / 30-Day Challenges', 'chal.title': 'Starter Challenges',
+    'chal.sub': 'Pick a curated pack to add ready-made habits and a linked goal in one tap.',
+    'chal.apply': 'Start challenge', 'chal.added': 'Added challenge “{title}”',
+    'rev.btn': 'Weekly Review (60s)', 'rev.step': 'Weekly Review · Step {n}/3',
+    'rev.c1Title': 'How far did you go this week?', 'rev.c2Title': 'Biggest insight this week',
+    'rev.c3Title': 'Pick 1 adjustment for next week',
+    'rev.next': 'Next', 'rev.done': 'Finish Review',
+    'rev.actShrink': 'Scale down “{name}” (50% easier)',
+    'rev.actMorning': 'Move “{name}” to 07:00 AM',
+    'rev.actKeep': 'Keep current plan',
+    'rev.applied': 'Adjustment applied for next week',
   },
 };
 

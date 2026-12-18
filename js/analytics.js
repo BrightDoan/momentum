@@ -1,5 +1,5 @@
-// Bộ phân tích chạy hoàn toàn offline: streak, tỷ lệ, điểm Momentum, insight & lời khuyên (song ngữ VI/EN).
-import { state, dkey, parseKey, addDays, today, daysBetween, getCount } from './store.js';
+// Bộ phân tích v2.0 chạy hoàn toàn offline: streak + vé bảo toàn, tỷ lệ, 5 trụ cột, nguyên nhân gốc, lời khuyên theo ngày.
+import { state, dkey, parseKey, addDays, today, daysBetween, getCount, isFrozenDay } from './store.js';
 import { t, dowLong } from './i18n.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -9,27 +9,28 @@ export const activeHabits = () => state.habits.filter(h => !h.archived);
 export const createdDate = h => parseKey(h.created);
 export const isScheduled = (h, d) => d >= createdDate(h) && h.days.includes(d.getDay());
 export const isDone = (h, d) => getCount(h.id, dkey(d)) >= (h.target || 1);
+export const isDoneOrFrozen = (h, d) => isDone(h, d) || isFrozenDay(h.id, dkey(d));
 
-/* ---------- Streak ---------- */
+/* ---------- Streak + Vé bảo toàn chuỗi ---------- */
 export function streakFrom(h, d) {
   let n = 0; const start = createdDate(h);
   for (let guard = 0; d >= start && guard < 3000; guard++, d = addDays(d, -1)) {
     if (!isScheduled(h, d)) continue;
-    if (isDone(h, d)) n++; else break;
+    if (isDoneOrFrozen(h, d)) n++; else break;
   }
   return n;
 }
 
 export function currentStreak(h) {
   const now = today();
-  return streakFrom(h, isScheduled(h, now) && !isDone(h, now) ? addDays(now, -1) : now);
+  return streakFrom(h, isScheduled(h, now) && !isDoneOrFrozen(h, now) ? addDays(now, -1) : now);
 }
 
 export function longestStreak(h) {
   let best = 0, cur = 0; const now = today();
   for (let d = createdDate(h), g = 0; d <= now && g < 3000; d = addDays(d, 1), g++) {
     if (!isScheduled(h, d)) continue;
-    if (isDone(h, d)) { cur++; best = Math.max(best, cur); }
+    if (isDoneOrFrozen(h, d)) { cur++; best = Math.max(best, cur); }
     else if (d < now) cur = 0;
   }
   return best;
@@ -37,7 +38,15 @@ export function longestStreak(h) {
 
 export function brokeYesterday(h) {
   const y = addDays(today(), -1);
-  return isScheduled(h, y) && !isDone(h, y) && streakFrom(h, addDays(y, -1)) >= 3;
+  return isScheduled(h, y) && !isDoneOrFrozen(h, y) && streakFrom(h, addDays(y, -1)) >= 3;
+}
+
+// Cứ 7 ngày hoạt động tặng 1 vé bảo toàn chuỗi (tối đa giữ 3 vé), trừ số vé đã dùng.
+export function freezesAvailable() {
+  const earned = Math.floor(Object.keys(state.logs || {}).length / 7);
+  let used = 0;
+  for (const k in (state.frozen || {})) used += Object.keys(state.frozen[k]).length;
+  return clamp(earned - used, 0, 3);
 }
 
 /* ---------- Tỷ lệ hoàn thành ---------- */
@@ -47,7 +56,7 @@ function windowStats(hs, n, end) {
     const d = addDays(now, -i);
     for (const h of hs) {
       if (!isScheduled(h, d)) continue;
-      const done = isDone(h, d);
+      const done = isDoneOrFrozen(h, d);
       if (i === 0 && !done) continue;
       s++; if (done) c++;
     }
@@ -60,7 +69,7 @@ export const overallRate = (n = 7, end = 0) => windowStats(activeHabits(), n, en
 export function dayRate(d) {
   const hs = activeHabits().filter(h => isScheduled(h, d));
   if (!hs.length) return null;
-  return hs.filter(h => isDone(h, d)).length / hs.length;
+  return hs.filter(h => isDoneOrFrozen(h, d)).length / hs.length;
 }
 
 export function weekdayStats(h, n = 56) {
@@ -68,7 +77,7 @@ export function weekdayStats(h, n = 56) {
   for (let i = 1; i <= n; i++) {
     const d = addDays(now, -i);
     if (!isScheduled(h, d)) continue;
-    st[d.getDay()].s++; if (isDone(h, d)) st[d.getDay()].c++;
+    st[d.getDay()].s++; if (isDoneOrFrozen(h, d)) st[d.getDay()].c++;
   }
   return st;
 }
@@ -81,6 +90,27 @@ export function totalDone(h) {
 
 export function totalCheckins() {
   let n = 0; for (const k in state.logs) n += Object.keys(state.logs[k]).length; return n;
+}
+
+/* ---------- 5 Trụ cột Cuộc đời (Life Radar) ---------- */
+export const PILLAR_KEYS = ['health', 'study', 'work', 'mind', 'finance'];
+
+export function lifePillars(n = 14, end = 0) {
+  const hs = activeHabits();
+  const gs = state.goals.filter(g => !g.doneAt);
+  const res = {};
+  for (const cat of PILLAR_KEYS) {
+    const catH = hs.filter(h => h.cat === cat);
+    const catG = gs.filter(g => g.cat === cat);
+    const hRate = catH.length ? windowStats(catH, n, end).r : null;
+    const gRate = catG.length ? catG.reduce((a, g) => a + goalProgress(g), 0) / catG.length : null;
+    let score = 0;
+    if (hRate !== null && gRate !== null) score = 0.75 * hRate + 0.25 * gRate;
+    else if (hRate !== null) score = hRate;
+    else if (gRate !== null) score = gRate;
+    res[cat] = Math.round(score * 100);
+  }
+  return res;
 }
 
 /* ---------- Mục tiêu ---------- */
@@ -176,7 +206,23 @@ export function weeklyReport() {
   return { r, p, best, worst, checkins, mood: avgMood(7), tip };
 }
 
-/* ---------- Insight & lời khuyên (dựa trên luật) ---------- */
+/* ---------- Phân tích nguyên nhân gốc khi bỏ lỡ ---------- */
+export function rootCauseFor(h, days = 30) {
+  const mr = state.missReasons || {};
+  const counts = {}; let total = 0;
+  const now = today();
+  for (let i = 0; i < days; i++) {
+    const k = dkey(addDays(now, -i));
+    const r = mr[k] && mr[k][h.id];
+    if (r) { counts[r] = (counts[r] || 0) + 1; total++; }
+  }
+  if (total < 3) return null;
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  if (!top || top[1] / total < 0.5) return null;
+  return { reason: top[0], count: top[1], total, pct: Math.round((top[1] / total) * 100) };
+}
+
+/* ---------- Insight & lời khuyên (dựa trên luật + nguyên nhân gốc + xoay vòng ngày) ---------- */
 const MILESTONES = [7, 14, 21, 30, 50, 66, 100, 200, 365];
 
 export function insights() {
@@ -201,6 +247,12 @@ export function insights() {
 
     if (brokeYesterday(h)) {
       add('habit', t('rule.brokeTitle', { name: h.name }), t('rule.brokeBody'), 95);
+    }
+
+    const rc = rootCauseFor(h, 30);
+    if (rc) {
+      add('habit', t('rule.rootTitle', { name: h.name, reason: t(`miss.${rc.reason}`) }),
+        t('rule.rootBody', { pct: rc.pct, name: h.name, reason: t(`miss.${rc.reason}`).toLowerCase(), advice: t(`rule.rootAdvice.${rc.reason}`) }), 86);
     }
 
     if (!doneToday && isScheduled(h, now) && MILESTONES.includes(st + 1)) {
@@ -292,7 +344,6 @@ export function insights() {
   if (r7 !== null && rp !== null && rp - r7 >= 0.15) add('habit', t('rule.ovDownTitle'), t('rule.ovDownBody', { rp: pct(rp), r: pct(r7) }), 72);
   if (hs.length > 6) add('tip', t('rule.tooManyTitle'), t('rule.tooManyBody', { n: hs.length }), 30);
 
-  // Lời khuyên xoay vòng mỗi ngày (dựa trên ngày hiện tại + thói quen/mục tiêu thực tế của bạn)
   const daily = dailyAdvice(now);
   out.push({ kind: 'daily', title: daily.title, body: daily.body, prio: 105 });
 
