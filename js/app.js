@@ -1319,8 +1319,8 @@ function openRoadmapsSheet(domainId = null, roadmapId = null) {
       <div class="mt" style="display:flex;flex-direction:column;gap:12px">
         ${dom.roadmaps.map((r, i) => `
           <article class="card white" style="border:1.5px solid var(--line);cursor:pointer" data-act="rm-pick" data-dom="${dom.id}" data-id="${r.id}">
-            <div class="row between start">
-              <span class="tag" style="background:${dc.bg};color:${dc.fg}">${catLabel(dom.id)} · ${i + 1}</span>
+            <div class="row between start gap-s">
+              <span class="tag" style="background:${dc.bg};color:${dc.fg}">${esc(r.level || `${catLabel(dom.id)} · ${i + 1}`)}</span>
               <span class="xs muted b">${t('rm.meta', { days: r.days, ms: r.milestones.length, hs: r.habits.length })}</span>
             </div>
             <div class="h3 mt-s">${esc(r.title)}</div>
@@ -1331,7 +1331,7 @@ function openRoadmapsSheet(domainId = null, roadmapId = null) {
     return;
   }
 
-  // Bước 3: Xem trước & Áp dụng lộ trình mẫu
+  // Bước 3: Xem trước & Áp dụng lộ trình mẫu chuyên sâu
   const rm = dom.roadmaps.find(r => r.id === roadmapId);
   if (!rm) return openRoadmapsSheet(domainId, null);
   openSheet(`
@@ -1341,27 +1341,34 @@ function openRoadmapsSheet(domainId = null, roadmapId = null) {
       <button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button>
     </div>
     <section class="card mt-s" ${dc.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${dc.bg};color:${dc.fg}">
-      <span class="tag ${dc.bg === '#151515' ? 'light' : ''}">${esc(dom.title)} · ${rm.days} ${t('dash.days')}</span>
+      <span class="tag ${dc.bg === '#151515' ? 'light' : ''}">${esc(dom.title)} · ${esc(rm.level || `${rm.days} ${t('dash.days')}`)}</span>
       <div class="h2 mt-s">${esc(rm.title)}</div>
       <div class="sm op8 mt-xs">“${esc(rm.why)}”</div>
     </section>
 
+    ${rm.principle ? `<div class="section-title">${t('rm.principleSec')}</div>
+    <div class="why"><div class="sm" style="line-height:1.5">${esc(rm.principle)}</div></div>` : ''}
+
+    ${rm.pitfall ? `<div class="section-title">${t('rm.pitfallSec')}</div>
+    <div class="why" style="border-left-color:var(--coral)"><div class="sm" style="line-height:1.5">${esc(rm.pitfall)}</div></div>` : ''}
+
     <div class="section-title">${t('rm.msSec')}</div>
     <div class="card white">
-      ${rm.milestones.map((m, i) => `<div class="hrow"><span class="tag" style="min-width:26px;text-align:center">${i + 1}</span><div class="grow sm b">${esc(m)}</div></div>`).join('')}
+      ${rm.milestones.map((m, i) => `<div class="hrow"><span class="tag" style="min-width:26px;text-align:center">${i + 1}</span><div class="grow sm b" style="line-height:1.4">${esc(m)}</div></div>`).join('')}
     </div>
 
     <div class="section-title">${t('rm.habitsSec')}</div>
     <div class="card white">
       ${rm.habits.map(h => {
         const hc = colorsOf(h);
+        const freq = daysText(h.days || [0, 1, 2, 3, 4, 5, 6]);
         return `<div class="hrow">
           <span class="swatch" style="background:${hc.bg}"></span>
           <div class="grow">
             <div class="sm b">${esc(h.name)}</div>
+            <div class="xs muted mt-xs">${h.kind === 'bad' ? t('habit.badLabel') : t('hform.good')} · ${freq}${h.time ? ' · ' + h.time : ''}</div>
             ${h.minVersion ? `<div class="xs muted mt-xs">${t('energy.minPrefix')}${esc(h.minVersion)}</div>` : ''}
           </div>
-          ${h.time ? `<span class="xs muted b">${h.time}</span>` : ''}
         </div>`;
       }).join('')}
     </div>
@@ -1381,10 +1388,10 @@ function applyRoadmap(domainId, roadmapId) {
     else {
       const id = uid();
       state.habits.push({
-        id, created, archived: false, days: [0, 1, 2, 3, 4, 5, 6],
+        id, created, archived: false, days: h.days ? [...h.days] : [0, 1, 2, 3, 4, 5, 6],
         target: h.target || 1, unit: h.unit || '', time: h.time || '',
         name: h.name, minVersion: h.minVersion || '', kind: h.kind || 'good',
-        cat: h.cat || dom.id, tags: h.tags || [],
+        cat: h.cat || dom.id, tags: h.tags ? [...h.tags] : [],
       });
       habitIds.push(id);
     }
