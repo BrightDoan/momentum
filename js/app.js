@@ -25,9 +25,129 @@ let tab = 'today';
 let dashHabit = null;
 let todayTag = '';
 let oneCardMode = false;
+let peekHabitId = null;
+let lastRenderedTab = '';
 let lastDay = dkey();
 let activeTimer = null;
 let cachedPhotos = [];
+
+function burst(x = window.innerWidth / 2, y = window.innerHeight * 0.42) {
+  const colors = ['#6C4CF1', '#FFC93C', '#C5DC6E', '#E0524A', '#8EC5FF'];
+  for (let i = 0; i < 12; i++) {
+    const dot = document.createElement('i');
+    dot.className = 'burst-dot';
+    const ang = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.35;
+    const dist = 42 + Math.random() * 54;
+    dot.style.left = x + 'px';
+    dot.style.top = y + 'px';
+    dot.style.background = colors[i % colors.length];
+    dot.style.setProperty('--tx', (Math.cos(ang) * dist).toFixed(1) + 'px');
+    dot.style.setProperty('--ty', (Math.sin(ang) * dist - 14).toFixed(1) + 'px');
+    document.body.appendChild(dot);
+    setTimeout(() => dot.remove(), 700);
+  }
+}
+
+function attachSheetDrag(sheet, overlay) {
+  let startY = 0, dy = 0, dragging = false, startTime = 0;
+  const onStart = (y, target) => {
+    const onGrabber = !!target.closest('.grabber, .sheet-head');
+    if (!onGrabber && sheet.scrollTop > 2) return false;
+    startY = y; dy = 0; dragging = true; startTime = Date.now();
+    return true;
+  };
+  const onMove = (y, e) => {
+    if (!dragging) return;
+    dy = y - startY;
+    if (dy <= 0) { dy = 0; return; }
+    if (e && e.cancelable) e.preventDefault();
+    sheet.classList.add('dragging');
+    sheet.style.transform = `translateY(${dy}px)`;
+    if (overlay) overlay.style.opacity = String(Math.max(0.15, 1 - dy / 360));
+  };
+  const onEnd = () => {
+    if (!dragging) return;
+    dragging = false;
+    sheet.classList.remove('dragging');
+    const vel = dy / Math.max(1, Date.now() - startTime);
+    if (dy > 96 || (dy > 40 && vel > 0.55)) {
+      sheet.style.transform = 'translateY(100%)';
+      closeSheet();
+    } else {
+      sheet.style.transform = '';
+      if (overlay) overlay.style.opacity = '';
+    }
+  };
+  sheet.addEventListener('touchstart', e => { if (e.touches.length === 1) onStart(e.touches[0].clientY, e.target); }, { passive: true });
+  sheet.addEventListener('touchmove', e => { if (e.touches.length === 1) onMove(e.touches[0].clientY, e); }, { passive: false });
+  sheet.addEventListener('touchend', onEnd, { passive: true });
+  sheet.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if (!e.target.closest('.grabber')) return;
+    onStart(e.clientY, e.target);
+    const mm = ev => onMove(ev.clientY, ev);
+    const mu = () => { window.removeEventListener('pointermove', mm); window.removeEventListener('pointerup', mu); onEnd(); };
+    window.addEventListener('pointermove', mm);
+    window.addEventListener('pointerup', mu);
+  });
+}
+
+function attachSwipeCards(root) {
+  $$('.swipe-wrap[data-swipe-id]', root).forEach(wrap => {
+    const fg = $('.swipe-fg', wrap);
+    if (!fg) return;
+    const id = wrap.dataset.swipeId;
+    const isBad = wrap.dataset.swipeBad === '1';
+    let sx = 0, sy = 0, dx = 0, mode = null;
+    const begin = (x, y) => { sx = x; sy = y; dx = 0; mode = null; };
+    const move = (x, y, e) => {
+      if (mode === 'v') return;
+      const mx = x - sx, my = y - sy;
+      if (!mode) {
+        if (Math.abs(mx) < 10 && Math.abs(my) < 10) return;
+        mode = Math.abs(mx) > Math.abs(my) * 1.15 ? 'h' : 'v';
+        if (mode === 'h') { fg.classList.remove('spring'); fg.classList.add('dragging'); }
+      }
+      if (mode !== 'h') return;
+      if (e && e.cancelable) e.preventDefault();
+      // Kháng đàn hồi nhẹ khi kéo quá 110px
+      const sign = mx >= 0 ? 1 : -1;
+      const abs = Math.abs(mx);
+      dx = sign * (abs <= 110 ? abs : 110 + (abs - 110) * 0.25);
+      fg.style.transform = `translateX(${dx.toFixed(1)}px)`;
+      wrap.classList.toggle('sw-right', dx > 52);
+      wrap.classList.toggle('sw-left', dx < -52);
+    };
+    const end = () => {
+      if (mode !== 'h') { mode = null; return; }
+      const fired = dx;
+      fg.dataset.justSwiped = Math.abs(fired) > 14 ? '1' : '';
+      fg.classList.remove('dragging');
+      fg.classList.add('spring');
+      fg.style.transform = '';
+      wrap.classList.remove('sw-right', 'sw-left');
+      mode = null;
+      setTimeout(() => { fg.dataset.justSwiped = ''; fg.classList.remove('spring'); }, 380);
+      if (fired > 74) {
+        const fakeBtn = { dataset: { id } };
+        actions.check(fakeBtn);
+      } else if (fired < -74) {
+        if (isBad) openSOS(id); else openHabit(id);
+      }
+    };
+    fg.addEventListener('touchstart', e => { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+    fg.addEventListener('touchmove', e => { if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY, e); }, { passive: false });
+    fg.addEventListener('touchend', end, { passive: true });
+    fg.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('button')) return;
+      begin(e.clientX, e.clientY);
+      const mm = ev => move(ev.clientX, ev.clientY, ev);
+      const mu = () => { window.removeEventListener('pointermove', mm); window.removeEventListener('pointerup', mu); end(); };
+      window.addEventListener('pointermove', mm);
+      window.addEventListener('pointerup', mu);
+    });
+  });
+}
 
 async function loadPhotos() {
   try { cachedPhotos = await P.getAllPhotos(getActiveUserId()); } catch { cachedPhotos = []; }
@@ -86,10 +206,12 @@ function openSheet(html, onMount) {
     return;
   }
   root.innerHTML = `<div class="overlay" data-act="close-sheet"></div><div class="sheet" role="dialog" aria-modal="true"><div class="grabber"></div>${html}</div>`;
+  const overlay = root.querySelector('.overlay');
   const sheet = root.querySelector('.sheet');
+  attachSheetDrag(sheet, overlay);
   document.body.classList.add('lock');
   void sheet.offsetHeight;
-  root.querySelector('.overlay').classList.add('show');
+  overlay.classList.add('show');
   sheet.classList.add('show');
   onMount && onMount(sheet);
 }
@@ -133,7 +255,18 @@ function syncChrome() {
 
 function render() {
   const views = { today: viewToday, dash: viewDash, goals: viewGoals, insight: viewInsight, me: viewMe };
-  $('#view').innerHTML = views[tab]();
+  const v = $('#view');
+  const tabChanged = tab !== lastRenderedTab;
+  lastRenderedTab = tab;
+  v.innerHTML = views[tab]();
+  if (tabChanged) {
+    v.classList.remove('anim-in');
+    void v.offsetWidth;
+    v.classList.add('anim-in');
+  } else {
+    v.classList.remove('anim-in');
+  }
+  if (tab === 'today') attachSwipeCards(v);
   syncChrome();
 }
 function refresh() {
@@ -293,29 +426,55 @@ function habitCard(h) {
   const now = today(), k = dkey(now), c = colorsOf(h), cnt = getCount(h.id, k), low = isLowEnergy(k);
   const tgt = effectiveTarget(h, k), done = cnt >= tgt;
   const st = A.currentStreak(h);
+  const isPeek = peekHabitId === h.id;
+  const isDarkText = c.fg === '#151515';
   const label = (h.kind === 'bad' ? t('habit.badLabel') : catLabel(h.cat)) + (h.time ? ` · ${h.time}` : '');
   const sub = h.kind === 'bad' ? t('habit.streakBad', { n: st }) : t('habit.streakGood', { n: st });
   const minLine = low ? `<div class="xs b mt-xs" style="opacity:.92">${t('energy.minPrefix')}${esc(h.minVersion || t('energy.defaultMin'))}</div>` : '';
   let extra = `<div class="sm mt-xs">${sub}</div>`;
   if (tgt > 1 && tgt <= 12) extra = `<div class="dots">${Array.from({ length: tgt }, (_, i) => `<i class="${i < cnt ? 'on' : ''}"></i>`).join('')}</div><div class="xs op8 mt-xs">${cnt}/${tgt} ${esc(h.unit)} · ${sub}</div>`;
   else if (tgt > 12) extra = `<div class="progress mt-s"><i style="width:${Math.min(100, cnt / tgt * 100)}%"></i></div><div class="xs op8 mt-xs">${cnt}/${tgt} ${esc(h.unit)} · ${sub}</div>`;
-  const tags = (h.tags || []).length ? `<div class="htags">${h.tags.map(tg => `<span class="htag ${c.fg === '#151515' ? 'dark' : ''}">#${esc(tg)}</span>`).join('')}</div>` : '';
+  const tags = (h.tags || []).length ? `<div class="htags">${h.tags.map(tg => `<span class="htag ${isDarkText ? 'dark' : ''}">#${esc(tg)}</span>`).join('')}</div>` : '';
   const inner = done ? '✓' : (tgt > 1 ? (cnt ? cnt : '+1') : '');
-  return `<article class="card" ${c.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${c.bg};color:${c.fg}">
-    <div class="row between gap">
-      <div class="grow" data-act="open-habit" data-id="${h.id}">
-        <div class="eyebrow">${esc(label)}</div>
-        <div class="htitle">${esc(h.name)}</div>
-        ${minLine}
-        ${extra}
-        ${tags}
-      </div>
-      <div class="row gap-s">
-        ${h.kind === 'bad' ? `<button class="sos-pill" data-act="open-sos" data-id="${h.id}">${t('sos.btn')}</button>` : ''}
-        <button class="chk ${done ? 'on' : ''}" style="--chk-fg:${c.bg}" data-act="check" data-id="${h.id}" aria-label="Check-in ${esc(h.name)}"><span>${inner}</span></button>
-      </div>
+  const d7 = Array.from({ length: 7 }, (_, i) => {
+    const dk = dkey(addDays(now, i - 6));
+    return getCount(h.id, dk) >= (h.target || 1);
+  });
+  return `<div class="swipe-wrap" data-swipe-id="${h.id}" data-swipe-bad="${h.kind === 'bad' ? '1' : '0'}">
+    <div class="swipe-bg">
+      <span class="sw-l">${t('ui.swipeCheck')}</span>
+      <span class="sw-r">${h.kind === 'bad' ? '← SOS 90s' : t('ui.swipeDetail')}</span>
     </div>
-  </article>`;
+    <article class="card swipe-fg ${isPeek ? 'is-open' : ''}" ${c.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${c.bg};color:${c.fg}">
+      <div class="row between gap">
+        <div class="grow" data-act="peek-habit" data-id="${h.id}" style="cursor:pointer">
+          <div class="row gap-s"><span class="eyebrow">${esc(label)}</span><span class="chev xs op6">▾</span></div>
+          <div class="htitle">${esc(h.name)}</div>
+          ${minLine}
+          ${extra}
+          ${tags}
+        </div>
+        <div class="row gap-s">
+          ${h.kind === 'bad' ? `<button class="sos-pill" data-act="open-sos" data-id="${h.id}">${t('sos.btn')}</button>` : ''}
+          <button class="chk ${done ? 'on' : ''}" style="--chk-fg:${c.bg}" data-act="check" data-id="${h.id}" aria-label="Check-in ${esc(h.name)}"><span>${inner}</span></button>
+        </div>
+      </div>
+      <div class="reveal ${isPeek ? 'open' : ''}">
+        <div class="reveal-inner">
+          <div class="peek-bar">
+            <div>
+              ${h.minVersion ? `<div class="xs b op8">${t('energy.minPrefix')}${esc(h.minVersion)}</div>` : ''}
+              <div class="peek-7d">${d7.map(ok => `<i class="${ok ? 'on' : ''}"></i>`).join('')}</div>
+            </div>
+            <div class="row gap-s">
+              ${!done ? `<button class="peek-btn ${isDarkText ? 'dark' : ''}" data-act="check" data-id="${h.id}">${t('ui.peekPhoto')}</button>` : ''}
+              <button class="peek-btn ${isDarkText ? 'dark' : ''}" data-act="open-habit" data-id="${h.id}">${t('ui.peekDetail')}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+  </div>`;
 }
 
 /* ---------- 5-Pillar Life Radar SVG ---------- */
@@ -608,10 +767,17 @@ function viewMe() {
     <button class="check-row" style="padding-left:0;color:var(--coral)" data-act="reset"><span class="grow b">${t('me.reset')}</span>›</button>
   </section>
 
-  <div class="section-title">${t('me.installSec')}</div>
-  <section class="card colored" style="background:var(--yellow)">
-    <div class="sm" style="line-height:1.6">${t('me.installSteps')}</div>
-    <div class="xs op8 mt-s">${t('me.installNote')}</div>
+  <section class="card colored mt" style="background:var(--yellow)">
+    <button type="button" class="row between" style="width:100%;text-align:left" data-act="toggle-reveal">
+      <span class="b sm">${t('me.installSec')}</span>
+      <span class="chev">▾</span>
+    </button>
+    <div class="reveal">
+      <div class="reveal-inner">
+        <div class="sm mt-s" style="line-height:1.6">${t('me.installSteps')}</div>
+        <div class="xs op8 mt-s">${t('me.installNote')}</div>
+      </div>
+    </div>
   </section>
   <div class="center xs muted mt-l">${t('me.footer')}</div>`;
 }
@@ -1135,6 +1301,7 @@ function archivedSheet() {
 
 /* ================= Hành động ================= */
 function celebrate(h) {
+  burst();
   const st = A.currentStreak(h);
   const now = today();
   const sched = A.activeHabits().filter(x => A.isScheduled(x, now));
@@ -1183,7 +1350,26 @@ const actions = {
   'set-theme': el => { setTheme(el.dataset.v); render(); toast(t(el.dataset.v === 'dark' ? 'toast.themeDark' : 'toast.themeLight')); },
   'set-energy': el => { state.energy ||= {}; state.energy[dkey()] = el.dataset.v; save(); render(); },
   'open-sos': el => openSOS(el.dataset.id),
-  'sos-win': () => { state.sosWins = (state.sosWins || 0) + 1; save(); closeSheet(); render(); toast(t('sos.toast')); },
+  'sos-win': () => { state.sosWins = (state.sosWins || 0) + 1; save(); closeSheet(); render(); burst(); toast(t('sos.toast')); },
+  'peek-habit': el => {
+    const card = el.closest('.swipe-fg');
+    if (card && card.dataset.justSwiped === '1') return;
+    const id = el.dataset.id;
+    const willOpen = peekHabitId !== id;
+    peekHabitId = willOpen ? id : null;
+    $$('.swipe-fg').forEach(c => {
+      const open = c === card && willOpen;
+      c.classList.toggle('is-open', open);
+      c.querySelector('.reveal')?.classList.toggle('open', open);
+    });
+  },
+  'toggle-reveal': el => {
+    const rev = el.nextElementSibling;
+    if (!rev || !rev.classList.contains('reveal')) return;
+    const open = !rev.classList.contains('open');
+    rev.classList.toggle('open', open);
+    el.classList.toggle('open', open);
+  },
   'start-routine': () => openRoutine(),
   'open-challenges': () => openChallenges(),
   'apply-challenge': el => applyChallenge(el.dataset.id),
@@ -1996,14 +2182,23 @@ function openOnboarding({ mode = 'new' } = {}) {
           ${diag.recommendedRoadmaps.map(rec => {
             const dc = CATS[rec.domainId] || CATS.health;
             const sel = draft.selectedRoadmapId === rec.roadmapId;
-            return `<article class="card white ob-rm-card ${sel ? 'sel' : ''}" data-ob-rm="${rec.domainId}:${rec.roadmapId}">
+            return `<article class="card white ob-rm-card ${sel ? 'sel is-open' : ''}" data-ob-rm="${rec.domainId}:${rec.roadmapId}">
               <div class="row between start gap-s">
                 <span class="tag" style="background:${dc.bg};color:${dc.fg}">${esc(rec.domainTitle)}</span>
-                <span class="tag nowrap" style="background:${sel ? 'var(--ink)' : 'var(--pill-bg)'};color:${sel ? 'var(--bg)' : 'var(--ink)'}">${t('ob.matchPct', { n: rec.matchPct })}</span>
+                <div class="row gap-s">
+                  <span class="tag nowrap" style="background:${sel ? 'var(--ink)' : 'var(--pill-bg)'};color:${sel ? 'var(--bg)' : 'var(--ink)'}">${t('ob.matchPct', { n: rec.matchPct })}</span>
+                  <span class="chev xs muted">▾</span>
+                </div>
               </div>
               <div class="h3 mt-s">${esc(rec.roadmap.title)}</div>
               <div class="xs b mt-xs" style="color:var(--violet)">${esc(rec.reason)}</div>
               <div class="xs muted mt-xs">${t('rm.meta', { days: rec.roadmap.days, ms: rec.roadmap.milestones.length, hs: rec.roadmap.habits.length })}</div>
+              <div class="reveal ${sel ? 'open' : ''}">
+                <div class="reveal-inner">
+                  ${rec.roadmap.principle ? `<div class="xs mt-s" style="padding:10px 12px;border-radius:14px;background:var(--pill-bg);line-height:1.45">${esc(rec.roadmap.principle)}</div>` : ''}
+                  <div class="xs muted mt-s">${rec.roadmap.milestones.slice(0, 2).map((m, idx) => `<div>${idx + 1}. ${esc(m)}</div>`).join('')}</div>
+                </div>
+              </div>
             </article>`;
           }).join('')}
         </div>
@@ -2084,7 +2279,7 @@ function openOnboarding({ mode = 'new' } = {}) {
         <button type="button" id="ob-finish" class="btn mt-l">${t('ob.finishBtn')}</button>`;
     }
 
-    root.innerHTML = `<div class="ob-screen"><div class="ob-inner">${topHtml}${bodyHtml}</div></div>`;
+    root.innerHTML = `<div class="ob-screen"><div class="ob-inner anim-in">${topHtml}${bodyHtml}</div></div>`;
     root.querySelector('.ob-screen').scrollTop = 0;
 
     // Wire common header controls
@@ -2241,6 +2436,7 @@ function openOnboarding({ mode = 'new' } = {}) {
         dashHabit = null; todayTag = ''; tab = 'today';
         closeOnboardingRoot();
         render(); loadPhotos();
+        burst();
         toast(t('ob.finishToast', { name: state.profile.name || draft.name }));
       });
     }
