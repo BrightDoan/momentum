@@ -198,3 +198,15 @@ textarea.input { min-height: 84px; resize: vertical; line-height: 1.45; }
 .pin-dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink); display: block; }
 .pin-dots i.on { background: var(--ink); }
 
+/* v2.6 Mobile layout polish & Lazy-user UX */
+.seg.g2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.seg.g2 button { width: 100%; padding: 9px 6px; font-size: 12.5px; }
+.tag.nowrap { white-space: nowrap; flex-shrink: 0; }
+.ob-habit-item { padding: 12px 0; border-top: 1px solid var(--line); }
+.ob-habit-item:first-child { border-top: 0; padding-top: 2px; }
+.lazy-bar { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.energy-inline { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 18px; background: var(--surface); }
+.energy-inline .seg { flex: 1; padding: 3px; }
+.energy-inline .seg button { padding: 6px 4px; font-size: 12px; }
+
+

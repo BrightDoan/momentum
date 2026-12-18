@@ -24,6 +24,7 @@ const fmtNum = A.fmtNum;
 let tab = 'today';
 let dashHabit = null;
 let todayTag = '';
+let oneCardMode = false;
 let lastDay = dkey();
 let activeTimer = null;
 let cachedPhotos = [];
@@ -164,7 +165,14 @@ function viewToday() {
   const allTags = [...new Set(hs.flatMap(h => h.tags || []))];
   if (todayTag && !allTags.includes(todayTag)) todayTag = '';
   const shown = todayTag ? hs.filter(h => (h.tags || []).includes(todayTag)) : hs;
+  const pendingAll = shown.filter(h => getCount(h.id, k) < effectiveTarget(h, k));
   const pendingGood = shown.filter(h => h.kind !== 'bad' && getCount(h.id, k) < effectiveTarget(h, k));
+
+  // Kiểm tra hôm qua có bị bỏ lỡ hoàn toàn không (Auto-Bounce Back)
+  const yDay = addDays(now, -1), yKey = dkey(yDay);
+  const ySched = all.filter(h => h.created <= yKey && A.isScheduled(h, yDay));
+  const yDone = ySched.filter(h => getCount(h.id, yKey) >= (h.target || 1)).length;
+  const showBounce = ySched.length > 0 && yDone === 0 && done === 0 && energy !== 'low';
 
   const curWeek = P.weekId(now);
   const prevWeeks = [...new Set(cachedPhotos.map(p => p.weekId))].filter(w => w < curWeek).sort();
@@ -172,11 +180,13 @@ function viewToday() {
   const prevWkPhotos = prevWk ? cachedPhotos.filter(p => p.weekId === prevWk) : [];
   const curWkPhotos = cachedPhotos.filter(p => p.weekId === curWeek);
 
+  const visibleHabits = (oneCardMode && pendingAll.length) ? [pendingAll[0]] : shown;
+
   return `
   <header class="top">
     <button class="row gap" style="text-align:left" data-act="open-users" aria-label="${esc(t('user.title'))}">
       <div class="avatar" style="background:${esc(getActiveUser().color || '#6C4CF1')}">${esc((state.profile.name || getActiveUser().name || 'M')[0].toUpperCase())}</div>
-      <div><div class="b">${greet}, ${esc(name)}</div><div class="muted xs">${fmtDate(now)}${getUsers().length > 1 ? ` · ${getUsers().length} users` : ''}</div></div>
+      <div><div class="b">${greet}, ${esc(name)}</div><div class="muted xs">${fmtDate(now)}${getUsers().length > 1 ? ` · ${t('user.countShort', { n: getUsers().length })}` : ''}</div></div>
     </button>
     <div class="row gap-s">
       <button class="icon-btn xs" data-act="toggle-lang" aria-label="Switch language">${lang === 'en' ? 'VI' : 'EN'}</button>
@@ -184,23 +194,45 @@ function viewToday() {
     </div>
   </header>
 
-  <div class="row between end mt-l">
-    <h1 class="h1">${t('today.h1')}</h1>
-    ${hs.length ? `<div class="right"><div class="big">${done}/${hs.length}</div><div class="muted xs mt-xs">${t('today.done')}</div></div>` : ''}
+  <div class="row between end mt">
+    <h1 class="h1" style="font-size:32px">${t('today.h1')}</h1>
+    ${hs.length ? `<div class="right"><div class="big" style="font-size:30px">${done}/${hs.length}</div><div class="muted xs">${t('today.done')}</div></div>` : ''}
   </div>
 
-  ${prevWk ? `<section class="card mt" style="background:var(--violet);color:#fff">
+  ${prevWk ? `<section class="card mt-s" style="background:var(--violet);color:#fff">
     <div class="eyebrow">${t('photo.prevBannerEyebrow')}</div>
     <div class="h3 mt-xs">${t('photo.prevBannerTitle', { n: prevWkPhotos.length, range: weekRangeText(prevWk) })}</div>
     <div class="sm op8 mt-xs">${t('photo.prevBannerSub')}</div>
     <button class="btn sm mt" style="background:#fff;color:#151515" data-act="open-recap" data-wk="${prevWk}">${t('photo.prevBannerBtn')}</button>
   </section>` : ''}
 
-  <section class="card dark mt">
-    <div class="eyebrow">${esc(q.label)}</div>
-    <div class="quote">“${esc(q.text)}”</div>
-    <div class="xs op6 mt-s">— ${esc(q.author)}</div>
-  </section>
+  ${showBounce ? `<section class="card colored mt-s" style="background:var(--yellow)">
+    <div class="b sm">${t('lazy.bounceTitle')}</div>
+    <div class="xs op8 mt-xs">${t('lazy.bounceSub')}</div>
+    <button class="btn sm mt-s" data-act="set-energy" data-v="low">${t('lazy.bounceBtn')}</button>
+  </section>` : ''}
+
+  ${hs.length ? `<div class="energy-inline mt-s">
+    <div class="seg" style="background:var(--pill-bg)">
+      <button type="button" data-act="set-energy" data-v="high" class="${energy === 'high' ? 'on' : ''}">${t('energy.high')}</button>
+      <button type="button" data-act="set-energy" data-v="normal" class="${energy === 'normal' ? 'on' : ''}">${t('energy.normal')}</button>
+      <button type="button" data-act="set-energy" data-v="low" class="${energy === 'low' ? 'on' : ''}">${t('energy.low')}</button>
+    </div>
+  </div>
+  ${energy === 'low' ? `<div class="low-banner mt-s">${t('energy.lowBanner')}</div>` : ''}` : ''}
+
+  ${pendingAll.length ? `<div class="lazy-bar mt-s">
+    <button class="btn sm" data-act="lazy-rescue">${t('lazy.rescueBtn')}</button>
+    <button class="btn ghost sm" style="border:1.5px solid var(--line);padding:10px 14px" data-act="toggle-onecard">${oneCardMode ? t('lazy.allCards') : t('lazy.oneCard')}</button>
+  </div>` : ''}
+
+  ${!oneCardMode && allTags.length ? `<div class="chips mt-s">${[`<button class="chip ${!todayTag ? 'on' : ''}" data-act="filter-tag" data-v="">${t('today.allTags')}</button>`, ...allTags.map(tg => `<button class="chip ${todayTag === tg ? 'on' : ''}" data-act="filter-tag" data-v="${esc(tg)}">#${esc(tg)}</button>`)].join('')}</div>` : ''}
+
+  ${oneCardMode && pendingAll.length ? `<div class="xs muted b mt-s">${t('lazy.oneCardHint', { n: pendingAll.length })}</div>` : ''}
+
+  ${visibleHabits.length ? `<div class="stack mt-s">${visibleHabits.map(habitCard).join('')}</div>` : emptyToday(all.length)}
+
+  ${pendingGood.length > 1 ? `<button class="btn ghost mt" style="border:1.5px solid var(--line)" data-act="start-routine">${t('routine.start', { n: pendingGood.length })}</button>` : ''}
 
   ${curWkPhotos.length ? `<section class="card white mt">
     <div class="row between gap-s">
@@ -210,27 +242,17 @@ function viewToday() {
     <div class="locket-strip mt-s">${curWkPhotos.map((p, i) => `<button class="locket-thumb" data-act="open-recap" data-wk="${curWeek}" data-idx="${i}" aria-label="${esc(p.habitName)}"><img src="${p.dataUrl}" alt=""><span>${esc(p.habitName)}</span></button>`).join('')}</div>
   </section>` : ''}
 
-  ${hs.length ? `<section class="card white mt">
-    <div class="row between"><div class="eyebrow">${t('energy.label')}</div><span class="xs muted">${t('freeze.badge', { n: A.freezesAvailable() })}</span></div>
-    <div class="seg mt-s" style="background:var(--pill-bg)">
-      <button type="button" data-act="set-energy" data-v="high" class="${energy === 'high' ? 'on' : ''}">${t('energy.high')}</button>
-      <button type="button" data-act="set-energy" data-v="normal" class="${energy === 'normal' ? 'on' : ''}">${t('energy.normal')}</button>
-      <button type="button" data-act="set-energy" data-v="low" class="${energy === 'low' ? 'on' : ''}">${t('energy.low')}</button>
-    </div>
-    ${energy === 'low' ? `<div class="low-banner mt-s">${t('energy.lowBanner')}</div>` : ''}
-  </section>` : ''}
-
   ${rem ? `<section class="card colored mt" style="background:var(--lime)" data-act="open-goal" data-id="${rem.goal.id}">
       <div class="eyebrow">${esc(t('today.whyTitle', { title: rem.goal.title }))}</div>
       <div class="h3 mt-s">“${esc(rem.goal.why)}”</div>
       ${rem.habit ? `<div class="sm mt-s op8">${esc(t('today.whyBack', { name: rem.habit.name }))}</div>` : ''}
     </section>` : ''}
 
-  ${allTags.length ? `<div class="chips mt">${[`<button class="chip ${!todayTag ? 'on' : ''}" data-act="filter-tag" data-v="">${t('today.allTags')}</button>`, ...allTags.map(tg => `<button class="chip ${todayTag === tg ? 'on' : ''}" data-act="filter-tag" data-v="${esc(tg)}">#${esc(tg)}</button>`)].join('')}</div>` : ''}
-
-  ${pendingGood.length ? `<button class="btn ghost mt-s" style="border:1.5px solid var(--line)" data-act="start-routine">${t('routine.start', { n: pendingGood.length })}</button>` : ''}
-
-  ${shown.length ? `<div class="stack mt">${shown.map(habitCard).join('')}</div>` : emptyToday(all.length)}
+  <section class="card dark mt">
+    <div class="row between"><div class="eyebrow">${esc(q.label)}</div>${hs.length ? `<span class="xs op6">${t('freeze.badge', { n: A.freezesAvailable() })}</span>` : ''}</div>
+    <div class="quote">“${esc(q.text)}”</div>
+    <div class="xs op6 mt-s">— ${esc(q.author)}</div>
+  </section>
 
   ${rest.length ? `<div class="section-title">${t('today.unscheduled')}</div>
     <div class="mini-list">${rest.map(h => `<button class="mini" data-act="open-habit" data-id="${h.id}">${esc(h.name)}</button>`).join('')}</div>` : ''}
@@ -278,7 +300,7 @@ function habitCard(h) {
   if (tgt > 1 && tgt <= 12) extra = `<div class="dots">${Array.from({ length: tgt }, (_, i) => `<i class="${i < cnt ? 'on' : ''}"></i>`).join('')}</div><div class="xs op8 mt-xs">${cnt}/${tgt} ${esc(h.unit)} · ${sub}</div>`;
   else if (tgt > 12) extra = `<div class="progress mt-s"><i style="width:${Math.min(100, cnt / tgt * 100)}%"></i></div><div class="xs op8 mt-xs">${cnt}/${tgt} ${esc(h.unit)} · ${sub}</div>`;
   const tags = (h.tags || []).length ? `<div class="htags">${h.tags.map(tg => `<span class="htag ${c.fg === '#151515' ? 'dark' : ''}">#${esc(tg)}</span>`).join('')}</div>` : '';
-  const inner = done ? '✓' : (tgt > 1 && cnt ? cnt : '');
+  const inner = done ? '✓' : (tgt > 1 ? (cnt ? cnt : '+1') : '');
   return `<article class="card" ${c.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${c.bg};color:${c.fg}">
     <div class="row between gap">
       <div class="grow" data-act="open-habit" data-id="${h.id}">
@@ -566,7 +588,7 @@ function viewMe() {
         <div class="eyebrow">${t('ob.bioCardMe')}</div>
         <div class="h3 mt-xs">${diag ? `${t('ob.bioScoreLabel')}: ${diag.bioScore}/100` : t('ob.s2Title')}</div>
       </div>
-      ${bmi ? `<span class="tag light">BMI ${bmi.value}</span>` : ''}
+      ${bmi ? `<span class="tag light nowrap">BMI ${bmi.value}</span>` : ''}
     </div>
     ${diag ? `<div class="sm op8 mt-s" style="line-height:1.45">${esc(diag.issues[0])}</div>` : `<div class="sm op8 mt-s">${t('ob.s2Sub')}</div>`}
     <button class="btn sm mt" style="background:#fff;color:#151515" data-act="redo-diagnostic">${t('ob.redoBtn')}</button>
@@ -1203,6 +1225,8 @@ const actions = {
   'rm-apply': el => applyRoadmap(el.dataset.dom, el.dataset.id),
   'redo-diagnostic': () => { closeSheet(); openOnboarding({ mode: 'redo' }); },
   'start-new-account': () => { closeSheet(); openOnboarding({ mode: 'new' }); },
+  'lazy-rescue': () => openLazyRescue(),
+  'toggle-onecard': () => { oneCardMode = !oneCardMode; render(); },
   'open-users': () => openUsersSheet(),
   'switch-user': el => {
     const target = getUsers().find(u => u.id === el.dataset.id);
@@ -1616,6 +1640,54 @@ function openRecap(wk, startIdx = 0) {
   draw();
 }
 
+/* ================= Sheet: Cứu lười 60 giây (Lazy Rescue, v2.6) ================= */
+function openLazyRescue() {
+  const now = today(), k = dkey(now);
+  const pending = A.activeHabits()
+    .filter(h => A.isScheduled(h, now) && getCount(h.id, k) < effectiveTarget(h, k))
+    .sort((a, b) => (a.target || 1) - (b.target || 1));
+  if (!pending.length) return;
+  const h = pending[0];
+  const micro = h.minVersion || t('energy.defaultMin');
+  let left = 60;
+  sheetMode();
+  openSheet(`
+    <div class="sheet-head"><h2 class="h2">${t('lazy.title')}</h2><button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button></div>
+    <div class="sm muted mt-s" style="line-height:1.45">${t('lazy.sub')}</div>
+    <section class="card dark mt center">
+      <div class="eyebrow">${esc(h.name)}</div>
+      <div class="h3 mt-xs" style="font-size:19px">${esc(micro)}</div>
+      <div class="breath-ring">
+        <svg viewBox="0 0 160 160" width="164" height="164">
+          <circle cx="80" cy="80" r="70" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="10"/>
+          <circle id="lr-arc" cx="80" cy="80" r="70" fill="none" stroke="#C5DC6E" stroke-width="10" stroke-linecap="round" stroke-dasharray="439.8" stroke-dashoffset="0" transform="rotate(-90 80 80)"/>
+        </svg>
+        <div id="lr-sec" class="timer-big">60</div>
+      </div>
+      <div id="lr-cue" class="xs op8">${t('lazy.rule')}</div>
+    </section>
+    <button type="button" id="lr-proof" class="btn mt">${t('lazy.startProof')}</button>
+  `, s => {
+    activeTimer = setInterval(() => {
+      left = Math.max(0, left - 1);
+      const secEl = $('#lr-sec', s), arcEl = $('#lr-arc', s), cueEl = $('#lr-cue', s);
+      if (!secEl) return stopTimer();
+      secEl.textContent = left;
+      arcEl.setAttribute('stroke-dashoffset', (439.8 * (1 - left / 60)).toFixed(1));
+      if (left === 0) {
+        cueEl.textContent = t('lazy.doneCue');
+        stopTimer();
+      }
+    }, 1000);
+    $('#lr-proof', s).addEventListener('click', () => {
+      stopTimer();
+      const cur = getCount(h.id, k), tgt = effectiveTarget(h, k);
+      const nextCnt = tgt > 1 ? Math.min(tgt, cur + 1) : tgt;
+      openProofSheet(h.id, nextCnt);
+    });
+  });
+}
+
 /* ================= Full-Screen PIN Lock Gate & 4-Step First-Run Onboarding (v2.5) ================= */
 let sessionUnlocked = false;
 
@@ -1642,7 +1714,7 @@ function openPinLockScreen() {
       <div class="sm muted mt-xs">${t('ob.lockSub', { name: esc(u.name) })}</div>
       <div class="pin-dots" id="lock-dots"><i></i><i></i><i></i><i></i></div>
       <form id="lock-form" autocomplete="off">
-        <input id="lock-pin" class="input center" style="font-size:24px;letter-spacing:10px;font-weight:800" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autofocus>
+        <input id="lock-pin" class="input center" style="font-size:24px;letter-spacing:10px;font-weight:800" type="password" inputmode="numeric" maxlength="4" autocomplete="one-time-code" autofocus>
         <button type="submit" class="btn mt">${t('ob.unlockBtn')}</button>
       </form>
     </section>
@@ -1707,7 +1779,7 @@ function openOnboarding({ mode = 'new' } = {}) {
     screenTime: curBio.screenTime || '3_5',
     role: curBio.role || 'student',
     peakTime: curBio.peakTime || 'morning',
-    pains: Array.isArray(curBio.pains) ? [...curBio.pains] : ['procrastinate'],
+    pains: Array.isArray(curBio.pains) ? [...curBio.pains] : [],
     selectedDomainId: null,
     selectedRoadmapId: null,
     goalTitle: '',
@@ -1730,11 +1802,17 @@ function openOnboarding({ mode = 'new' } = {}) {
     }
     if (picked) {
       draft.goalTitle = picked.roadmap.title;
-      draft.setupHabits = picked.roadmap.habits.map(h => ({
-        ...h,
-        enabled: true,
-        time: adaptHabitTime(h.time || '', draft.peakTime),
-      }));
+      draft.setupHabits = picked.roadmap.habits.map(h => {
+        const adapted = adaptHabitTime(h.time || '', draft.peakTime);
+        const hr = adapted ? parseInt(adapted.split(':')[0], 10) : NaN;
+        let tags = h.tags ? [...h.tags] : [];
+        if (!Number.isNaN(hr) && hr >= 18) {
+          tags = tags.map(tg => tg === 'Buổi sáng' ? 'Buổi tối' : (tg === 'Morning' ? 'Evening' : tg));
+        } else if (!Number.isNaN(hr) && hr <= 10) {
+          tags = tags.map(tg => tg === 'Buổi tối' ? 'Buổi sáng' : (tg === 'Evening' ? 'Morning' : tg));
+        }
+        return { ...h, tags, enabled: true, time: adapted };
+      });
     }
   };
 
@@ -1750,8 +1828,8 @@ function openOnboarding({ mode = 'new' } = {}) {
     const topHtml = `
       ${barHtml}
       <div class="row between mb-s">
-        ${step > (isRedo ? 2 : 1) ? `<button type="button" id="ob-back" class="link sm">${t('ob.back')}</button>`
-          : (isRedo ? `<button type="button" id="ob-close" class="link sm">${t('ob.back')}</button>` : `<span class="xs muted b">${t('ob.step', { n: step })}</span>`)}
+        ${step > (isRedo ? 2 : 1) ? `<button type="button" id="ob-back" class="sm b" style="padding:4px 0">${t('ob.back')}</button>`
+          : (isRedo ? `<button type="button" id="ob-close" class="sm b" style="padding:4px 0">${t('ob.back')}</button>` : `<span class="eyebrow muted">Momentum</span>`)}
         <div class="row gap-s">
           <span class="xs muted b">${t('ob.step', { n: step })}</span>
           <button type="button" id="ob-lang" class="icon-btn xs">${lang === 'en' ? 'VI' : 'EN'}</button>
@@ -1773,7 +1851,7 @@ function openOnboarding({ mode = 'new' } = {}) {
           </div>
           <div class="field">
             <label>${t('user.color')}</label>
-            <div class="row gap-s" id="ob-colors">${AVATAR_COLORS.map(col => `<button type="button" data-col="${col}" style="width:36px;height:36px;border-radius:50%;background:${col};border:3px solid ${draft.color === col ? 'var(--ink)' : 'transparent'}"></button>`).join('')}</div>
+            <div class="row gap-s" id="ob-colors">${AVATAR_COLORS.map(col => `<button type="button" data-col="${col}" style="width:36px;height:36px;border-radius:50%;background:${col};box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);border:3px solid ${draft.color === col ? 'var(--ink)' : 'transparent'}"></button>`).join('')}</div>
           </div>
           <div class="field">
             <label for="ob-pin">${t('ob.pinLabel')}</label>
@@ -1825,11 +1903,11 @@ function openOnboarding({ mode = 'new' } = {}) {
               <input id="ob-w" class="input" type="number" min="25" max="250" step="0.5" inputmode="decimal" value="${esc(draft.weight)}"></div>
           </div>
           <div class="bmi-box mt-s" id="ob-bmi-box">
-            <div><div class="xs muted">${t('ob.bmiLabel')}</div><div class="b sm" id="ob-bmi-val">${bmi ? `${bmi.value} · ${bmiLabel(bmi.statusKey)}` : t('ob.bmiEmpty')}</div></div>
-            ${bmi ? `<span class="tag" style="background:var(--ink);color:var(--bg)">${bmi.value}</span>` : ''}
+            <div><div class="xs muted">${t('ob.bmiLabel')}</div><div class="b sm" id="ob-bmi-val">${bmi ? bmiLabel(bmi.statusKey) : t('ob.bmiEmpty')}</div></div>
+            ${bmi ? `<span class="tag nowrap" style="background:var(--ink);color:var(--bg)">BMI ${bmi.value}</span>` : ''}
           </div>
           <div class="field"><label>${t('ob.sleepHours')}</label>
-            <div class="seg" style="background:var(--pill-bg)" data-ob-grp="sleepHours">
+            <div class="seg g2" style="background:var(--pill-bg)" data-ob-grp="sleepHours">
               <button type="button" data-v="lt55" class="${draft.sleepHours === 'lt55' ? 'on' : ''}">${t('ob.slLt55')}</button>
               <button type="button" data-v="55_65" class="${draft.sleepHours === '55_65' ? 'on' : ''}">${t('ob.sl5565')}</button>
               <button type="button" data-v="7_8" class="${draft.sleepHours === '7_8' ? 'on' : ''}">${t('ob.sl78')}</button>
@@ -1855,7 +1933,7 @@ function openOnboarding({ mode = 'new' } = {}) {
         <section class="card white mt">
           <div class="b">${t('ob.lifeCard')}</div>
           <div class="field"><label>${t('ob.screenTime')}</label>
-            <div class="seg" style="background:var(--pill-bg)" data-ob-grp="screenTime">
+            <div class="seg g2" style="background:var(--pill-bg)" data-ob-grp="screenTime">
               <button type="button" data-v="lt15" class="${draft.screenTime === 'lt15' ? 'on' : ''}">${t('ob.scLt15')}</button>
               <button type="button" data-v="15_3" class="${draft.screenTime === '15_3' ? 'on' : ''}">${t('ob.sc153')}</button>
               <button type="button" data-v="3_5" class="${draft.screenTime === '3_5' ? 'on' : ''}">${t('ob.sc35')}</button>
@@ -1863,7 +1941,7 @@ function openOnboarding({ mode = 'new' } = {}) {
             </div>
           </div>
           <div class="field"><label>${t('ob.role')}</label>
-            <div class="seg" style="background:var(--pill-bg)" data-ob-grp="role">
+            <div class="seg g2" style="background:var(--pill-bg)" data-ob-grp="role">
               <button type="button" data-v="student" class="${draft.role === 'student' ? 'on' : ''}">${t('ob.rStudent')}</button>
               <button type="button" data-v="worker" class="${draft.role === 'worker' ? 'on' : ''}">${t('ob.rWorker')}</button>
               <button type="button" data-v="freelance" class="${draft.role === 'freelance' ? 'on' : ''}">${t('ob.rFreelance')}</button>
@@ -1901,7 +1979,7 @@ function openOnboarding({ mode = 'new' } = {}) {
               <div class="eyebrow">${t('ob.bioScoreLabel')}</div>
               <div class="big mt-xs" style="font-size:44px">${diag.bioScore}<span class="sm op6">/100</span></div>
             </div>
-            ${diag.bmi ? `<div class="right"><span class="tag light">BMI ${diag.bmi.value}</span><div class="xs op6 mt-xs">${bmiLabel(diag.bmi.statusKey)}</div></div>` : ''}
+            ${diag.bmi ? `<div class="right"><span class="tag light nowrap">BMI ${diag.bmi.value}</span><div class="xs op6 mt-xs">${bmiLabel(diag.bmi.statusKey)}</div></div>` : ''}
           </div>
           <div class="eyebrow mt">${t('ob.issuesTitle')}</div>
           <div class="mt-s" style="display:flex;flex-direction:column;gap:8px">
@@ -1928,7 +2006,7 @@ function openOnboarding({ mode = 'new' } = {}) {
             return `<article class="card white ob-rm-card ${sel ? 'sel' : ''}" data-ob-rm="${rec.domainId}:${rec.roadmapId}">
               <div class="row between start gap-s">
                 <span class="tag" style="background:${dc.bg};color:${dc.fg}">${esc(rec.domainTitle)}</span>
-                <span class="tag" style="background:${sel ? 'var(--ink)' : 'var(--pill-bg)'};color:${sel ? 'var(--bg)' : 'var(--ink)'}">${t('ob.matchPct', { n: rec.matchPct })}</span>
+                <span class="tag nowrap" style="background:${sel ? 'var(--ink)' : 'var(--pill-bg)'};color:${sel ? 'var(--bg)' : 'var(--ink)'}">${t('ob.matchPct', { n: rec.matchPct })}</span>
               </div>
               <div class="h3 mt-s">${esc(rec.roadmap.title)}</div>
               <div class="xs b mt-xs" style="color:var(--violet)">${esc(rec.reason)}</div>
@@ -1996,14 +2074,19 @@ function openOnboarding({ mode = 'new' } = {}) {
         <div class="section-title">${t('ob.habitsSetupTitle')}</div>
         <section class="card white">
           ${draft.setupHabits.map((h, i) => `
-            <div class="hrow" style="align-items:flex-start;gap:10px">
-              <input type="checkbox" data-ob-hen="${i}" ${h.enabled ? 'checked' : ''} style="width:20px;height:20px;margin-top:3px;accent-color:var(--ink)">
-              <div class="grow">
-                <div class="sm b">${esc(h.name)}</div>
-                <div class="xs muted mt-xs">${daysText(h.days || [0,1,2,3,4,5,6])}</div>
-                ${h.minVersion ? `<div class="xs muted mt-xs">${t('energy.minPrefix')}${esc(h.minVersion)}</div>` : ''}
+            <div class="ob-habit-item">
+              <div class="row gap-s start">
+                <input type="checkbox" data-ob-hen="${i}" ${h.enabled ? 'checked' : ''} style="width:20px;height:20px;margin-top:2px;flex-shrink:0;accent-color:var(--ink)">
+                <div class="grow">
+                  <div class="sm b">${esc(h.name)}</div>
+                  <div class="xs muted mt-xs">${daysText(h.days || [0,1,2,3,4,5,6])}</div>
+                  ${h.minVersion ? `<div class="xs muted mt-xs">${t('energy.minPrefix')}${esc(h.minVersion)}</div>` : ''}
+                </div>
               </div>
-              <input type="time" data-ob-htime="${i}" value="${esc(h.time || '')}" class="input" style="width:98px;padding:6px 8px;font-size:13px">
+              <div class="row between mt-s" style="padding-left:28px">
+                <span class="xs muted">${t('ob.timeOpt')}</span>
+                <input type="time" data-ob-htime="${i}" value="${esc(h.time || '')}" class="input" style="width:136px;padding:7px 10px;font-size:13px">
+              </div>
             </div>`).join('')}
         </section>
 
@@ -2058,8 +2141,8 @@ function openOnboarding({ mode = 'new' } = {}) {
         draft.weight = parseFloat($('#ob-w', root).value) || '';
         const b = calcBMI(draft.height, draft.weight);
         $('#ob-bmi-box', root).innerHTML = `
-          <div><div class="xs muted">${t('ob.bmiLabel')}</div><div class="b sm">${b ? `${b.value} · ${bmiLabel(b.statusKey)}` : t('ob.bmiEmpty')}</div></div>
-          ${b ? `<span class="tag" style="background:var(--ink);color:var(--bg)">${b.value}</span>` : ''}`;
+          <div><div class="xs muted">${t('ob.bmiLabel')}</div><div class="b sm">${b ? bmiLabel(b.statusKey) : t('ob.bmiEmpty')}</div></div>
+          ${b ? `<span class="tag nowrap" style="background:var(--ink);color:var(--bg)">BMI ${b.value}</span>` : ''}`;
       };
       $('#ob-age', root).addEventListener('input', updateBmiUI);
       $('#ob-h', root).addEventListener('input', updateBmiUI);

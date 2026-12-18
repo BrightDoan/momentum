@@ -17,8 +17,8 @@ export function adaptHabitTime(timeStr, peakTime) {
   if (!timeStr) return '';
   const hour = parseInt(timeStr.split(':')[0], 10);
   if (Number.isNaN(hour)) return timeStr;
-  // Giữ nguyên các thói quen buổi tối muộn (ngủ, tổng kết) hoặc sáng sớm uống nước
-  if (hour >= 21 || hour <= 6) return timeStr;
+  // Giữ nguyên các thói quen buổi tối (từ 20h trở đi: ăn khuya, ngủ, tổng kết) hoặc sáng sớm
+  if (hour >= 20 || hour <= 6) return timeStr;
   if (peakTime === 'morning' && hour >= 14 && hour <= 20) return '07:30';
   if (peakTime === 'evening' && hour >= 7 && hour <= 11) return '19:30';
   return timeStr;
@@ -201,9 +201,25 @@ export function diagnoseProfile(bio, lang = 'vi') {
   }
   allRms.sort((a, b) => b.rawScore - a.rawScore);
   const topRaw = allRms[0]?.rawScore || 1;
-  const recommendedRoadmaps = allRms.slice(0, 3).map((x, idx) => ({
+  // Đảm bảo Top 3 gợi ý đa dạng lĩnh vực (ưu tiên #1 tổng, #1 của lĩnh vực đứng nhì, và mục tiêu phù hợp kế tiếp)
+  const picked = [];
+  const usedDom = new Set();
+  for (const item of allRms) {
+    if (picked.length < 2 && !usedDom.has(item.domainId)) {
+      picked.push(item);
+      usedDom.add(item.domainId);
+    }
+  }
+  for (const item of allRms) {
+    if (picked.length >= 3) break;
+    if (!picked.includes(item) && (!usedDom.has(item.domainId) || picked.length === 2)) {
+      picked.push(item);
+      usedDom.add(item.domainId);
+    }
+  }
+  const recommendedRoadmaps = picked.slice(0, 3).map((x, idx) => ({
     ...x,
-    matchPct: Math.min(98, Math.max(68, Math.round(96 - idx * 6 - (1 - x.rawScore / topRaw) * 18))),
+    matchPct: Math.min(98, Math.max(70, Math.round(96 - idx * 5 - (1 - x.rawScore / topRaw) * 14))),
   }));
 
   return {
