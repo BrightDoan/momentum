@@ -383,11 +383,33 @@ function viewToday() {
       ${rem.habit ? `<div class="sm mt-s op8">${esc(t('today.whyBack', { name: rem.habit.name }))}</div>` : ''}
     </section>` : ''}
 
-  <section class="card dark mt">
-    <div class="row between"><div class="eyebrow">${esc(q.label)}</div>${hs.length ? `<span class="xs op6">${t('freeze.badge', { n: A.freezesAvailable() })}</span>` : ''}</div>
-    <div class="quote">“${esc(q.text)}”</div>
-    <div class="xs op6 mt-s">— ${esc(q.author)}</div>
-  </section>
+  ${(() => {
+    const tip = A.insights()[0];
+    const en = lang === 'en';
+    return `<div class="flip-card mt" data-act="flip-card" role="button" tabindex="0">
+      <div class="flip-inner">
+        <section class="flip-face card dark">
+          <div class="row between gap-s">
+            <div class="eyebrow">${esc(q.label)}</div>
+            <span class="flip-hint">${en ? 'Advice ↻' : 'Lời khuyên ↻'}</span>
+          </div>
+          <div class="quote">“${esc(q.text)}”</div>
+          <div class="row between mt-s">
+            <span class="xs op6">— ${esc(q.author)}</span>
+            ${hs.length ? `<span class="xs op6">${t('freeze.badge', { n: A.freezesAvailable() })}</span>` : ''}
+          </div>
+        </section>
+        <section class="flip-face flip-back card" style="background:var(--yellow);color:#151515;border-color:transparent">
+          <div class="row between gap-s">
+            <span class="tag">${en ? 'Daily Advice' : 'Lời khuyên hôm nay'}</span>
+            <span class="flip-hint" style="background:rgba(0,0,0,.12)">${en ? '← Quote' : '← Trích dẫn'}</span>
+          </div>
+          <div class="h3 mt-s" style="font-size:20px">${esc(tip ? tip.title : '')}</div>
+          <div class="sm op8 mt-xs" style="line-height:1.45">${esc(tip ? tip.body : '')}</div>
+        </section>
+      </div>
+    </div>`;
+  })()}
 
   ${rest.length ? `<div class="section-title">${t('today.unscheduled')}</div>
     <div class="mini-list">${rest.map(h => `<button class="mini" data-act="open-habit" data-id="${h.id}">${esc(h.name)}</button>`).join('')}</div>` : ''}
@@ -703,12 +725,30 @@ function viewInsight() {
     ${list.map((x, i) => {
       const s = INSIGHT_STYLE[x.kind] || INSIGHT_STYLE.tip;
       const badge = x.kind === 'daily' ? t('insight.tag.daily', { date: dayLabel }) : `${t(`insight.tag.${x.kind}`)} ${i + 1}`;
+      const en = getLang() === 'en';
+      const darkText = s.fg === '#151515';
+      const hintBg = darkText ? 'rgba(0,0,0,.12)' : 'rgba(255,255,255,.2)';
       return `
-      <article class="card ${s.isWhite ? 'white' : ''}" style="background:${s.bg};color:${s.fg}">
-        <div class="row between start"><span class="tag">${badge}</span></div>
-        <div class="h3 mt-s" style="font-size:24px">${esc(x.title)}</div>
-        <div class="sm op8 mt-s" style="line-height:1.45">${esc(x.body)}</div>
-      </article>`;
+      <div class="flip-card" data-act="flip-card" role="button" tabindex="0">
+        <div class="flip-inner">
+          <article class="flip-face card ${s.isWhite ? 'white' : ''}" style="background:${s.bg};color:${s.fg}">
+            <div class="row between gap-s">
+              <span class="tag">${badge}</span>
+              <span class="flip-hint" style="background:${hintBg}">${en ? 'Flip ↻' : 'Lật ↻'}</span>
+            </div>
+            <div class="h3 mt" style="font-size:23px;line-height:1.25">${esc(x.title)}</div>
+            <div class="xs op6 mt">${en ? 'Tap to reveal advice' : 'Chạm để xem lời khuyên'}</div>
+          </article>
+          <article class="flip-face flip-back card dark">
+            <div class="row between gap-s">
+              <span class="tag light">${badge}</span>
+              <span class="flip-hint">${en ? '← Front' : '← Mặt trước'}</span>
+            </div>
+            <div class="sm b mt-s">${esc(x.title)}</div>
+            <div class="sm op8 mt-xs" style="line-height:1.5">${esc(x.body)}</div>
+          </article>
+        </div>
+      </div>`;
     }).join('')}
   </div>`;
 }
@@ -1377,6 +1417,7 @@ const actions = {
     rev.classList.toggle('open', open);
     el.classList.toggle('open', open);
   },
+  'flip-card': el => { el.classList.toggle('flipped'); },
   'start-routine': () => openRoutine(),
   'open-challenges': () => openChallenges(),
   'apply-challenge': el => applyChallenge(el.dataset.id),

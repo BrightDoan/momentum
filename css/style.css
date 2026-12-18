@@ -298,5 +298,19 @@ button:active { transform: scale(.94); }
   100% { opacity: 0; transform: translate(var(--tx), var(--ty)) scale(.2); }
 }
 
+/* v2.8.1 3D Advice Flashcards */
+.flip-card { perspective: 1100px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.flip-inner { display: grid; transform-style: preserve-3d; -webkit-transform-style: preserve-3d;
+  transition: transform .56s cubic-bezier(.22, 1.15, .36, 1); }
+.flip-card:active .flip-inner { transform: scale(.98); }
+.flip-card.flipped .flip-inner { transform: rotateY(180deg); }
+.flip-card.flipped:active .flip-inner { transform: rotateY(180deg) scale(.98); }
+.flip-face { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  border-radius: 28px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; min-height: 158px; }
+.flip-back { transform: rotateY(180deg); border: 1.5px solid var(--line); }
+.flip-hint { font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 999px;
+  background: rgba(127,127,127,.18); white-space: nowrap; flex-shrink: 0; }
+
+
 
 
