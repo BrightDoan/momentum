@@ -1,0 +1,386 @@
+// Đa ngôn ngữ: Tiếng Việt (vi) & English (en). Không dùng emoji trang trí, chỉ giữ biểu tượng cảm xúc.
+import { state, save, parseKey } from './store.js';
+
+export const LANGS = { vi: 'Tiếng Việt', en: 'English' };
+
+export const getLang = () => (state.profile && state.profile.lang === 'en') ? 'en' : 'vi';
+
+export function setLang(lang) {
+  const next = lang === 'en' ? 'en' : 'vi';
+  state.profile.lang = next;
+  save();
+  document.documentElement.lang = next;
+}
+
+export const DOW_LONG = {
+  vi: ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'],
+  en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+};
+
+export const DOW_SHORT = {
+  vi: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+  en: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'],
+};
+
+export const CAT_LABELS = {
+  vi: { health: 'Sức khỏe', study: 'Học tập', work: 'Công việc', mind: 'Tinh thần', finance: 'Tài chính' },
+  en: { health: 'Health', study: 'Learning', work: 'Work', mind: 'Mindfulness', finance: 'Finance' },
+};
+
+export const catLabel = key => (CAT_LABELS[getLang()][key] || CAT_LABELS[getLang()].health);
+export const dowLong = idx => DOW_LONG[getLang()][idx];
+export const dowShort = idx => DOW_SHORT[getLang()][idx];
+
+export function fmtDate(d) {
+  const l = getLang();
+  if (l === 'en') {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${DOW_LONG.en[d.getDay()]}, ${months[d.getMonth()]} ${d.getDate()}`;
+  }
+  return `${DOW_LONG.vi[d.getDay()]}, ${d.getDate()}/${d.getMonth() + 1}`;
+}
+
+export function fmtShort(k) {
+  const d = parseKey(k);
+  if (getLang() === 'en') {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  }
+  return `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
+}
+
+export function daysText(days) {
+  const s = [...days].sort().join();
+  if (days.length === 7) return t('freq.everyday');
+  if (s === '1,2,3,4,5') return t('freq.weekdays');
+  if (s === '0,6') return t('freq.weekends');
+  return [1, 2, 3, 4, 5, 6, 0].filter(d => days.includes(d)).map(d => dowShort(d)).join(', ');
+}
+
+const STR = {
+  vi: {
+    'nav.today': 'Hôm nay', 'nav.dash': 'Dashboard', 'nav.goals': 'Mục tiêu', 'nav.insight': 'Insight', 'nav.me': 'Cá nhân',
+    'greet.morning': 'Chào buổi sáng', 'greet.noon': 'Chào buổi trưa', 'greet.afternoon': 'Chào buổi chiều', 'greet.evening': 'Chào buổi tối',
+    'greet.you': 'bạn',
+    'today.h1': 'Hôm nay<br>của bạn', 'today.done': 'hoàn thành', 'today.addHabit': 'Thêm thói quen',
+    'today.whyTitle': 'Nhớ lý do của bạn · {title}', 'today.whyBack': 'Hãy quay lại với “{name}” hôm nay, dù chỉ một chút.',
+    'today.unscheduled': 'Không có lịch hôm nay', 'today.moodQ': 'Hôm nay bạn thấy thế nào?',
+    'today.restTitle': 'Hôm nay không có lịch', 'today.restSub': 'Nghỉ ngơi cũng là một phần của tiến bộ.',
+    'today.emptyTitle': 'Bắt đầu hành trình', 'today.emptySub': 'Thêm thói quen đầu tiên. Hãy chọn thứ thật nhỏ, nhỏ đến mức không thể thất bại.',
+    'today.btnAdd': '+ Thêm thói quen', 'today.btnSample': 'Dùng thử dữ liệu mẫu',
+    'habit.badLabel': 'Bỏ thói quen xấu', 'habit.streakGood': '{n} ngày liên tiếp', 'habit.streakBad': '{n} ngày giữ được',
+
+    'journal.title': 'Nhật ký biết ơn mỗi tối', 'journal.prompt': 'Hôm nay bạn biết ơn điều gì?',
+    'journal.ph': 'Hôm nay tôi biết ơn…', 'journal.save': 'Lưu nhật ký', 'journal.savedTag': 'Đã ghi hôm nay',
+    'journal.historyBtn': 'Xem lịch sử ({n})', 'journal.historyTitle': 'Nhật ký biết ơn', 'journal.empty': 'Chưa có ghi chép nào. Hãy viết 1 điều bạn biết ơn vào mỗi tối.',
+
+    'dash.title': 'Dashboard', 'dash.h1': 'Tiến độ<br>của bạn', 'dash.emptyTitle': 'Chưa có dữ liệu', 'dash.emptySub': 'Thêm thói quen và check-in để xem biểu đồ.',
+    'dash.msg80': 'Phong độ rất tốt!', 'dash.msg60': 'Đang đi đúng hướng', 'dash.msg40': 'Cần thêm chút nỗ lực', 'dash.msg0': 'Bắt đầu lại từng bước nhỏ',
+    'dash.rate7': 'Hoàn thành 7 ngày: {v}', 'dash.vsLast': '{arrow} {n}% so với tuần trước',
+    'dash.curStreak': 'Streak hiện tại', 'dash.days': 'ngày', 'dash.bestStreak': 'Dài nhất: {n} ngày',
+    'dash.rate30': 'Hoàn thành 30 ngày', 'dash.checkins': '{n} lượt check-in',
+    'dash.last7': 'Tỷ lệ 7 ngày qua', 'dash.pctDone': '% hoàn thành',
+    'dash.history': 'Lịch sử từng thói quen', 'dash.weeks15': '15 tuần gần nhất · {freq}', 'dash.d30': '30 ngày: {v}', 'dash.total': 'Tổng: {n}',
+    'dash.mood14': 'Tâm trạng 14 ngày', 'dash.noData': 'Chưa có dữ liệu', 'dash.all30': 'Tất cả thói quen · 30 ngày',
+
+    'goals.title': 'Mục tiêu', 'goals.h1': 'Mục tiêu<br>của tôi', 'goals.emptyTitle': 'Chưa có mục tiêu',
+    'goals.emptySub': 'Đặt mục tiêu cụ thể, có hạn chót, và viết ra lý do vì sao nó quan trọng với bạn.',
+    'goals.btnAdd': '+ Thêm mục tiêu', 'goals.completedSec': 'Đã hoàn thành', 'goals.tag': 'Mục tiêu {n} · {cat}',
+    'goals.milestonesCount': '{done}/{total} cột mốc', 'goals.daysLeft': 'Còn {n} ngày · hạn {date}', 'goals.overdue': 'Quá hạn {n} ngày',
+    'goals.status.done': 'Đã hoàn thành', 'goals.status.reached': 'Đạt mục tiêu', 'goals.status.late': 'Quá hạn',
+    'goals.status.none': 'Không hạn chót', 'goals.status.behind': 'Chậm tiến độ', 'goals.status.ahead': 'Vượt tiến độ', 'goals.status.ok': 'Đúng tiến độ',
+
+    'insight.title': 'Insight', 'insight.offline': 'Phân tích trên máy · offline', 'insight.h2': 'Lời khuyên<br>dành cho bạn',
+    'insight.weekRep': 'Báo cáo 7 ngày', 'insight.checkinsTag': '{n} check-in', 'insight.rateLabel': 'tỷ lệ hoàn thành',
+    'insight.best': 'Mạnh nhất', 'insight.worst': 'Cần cải thiện',
+    'insight.tag.habit': 'Thói quen', 'insight.tag.goal': 'Mục tiêu', 'insight.tag.mood': 'Tâm trạng', 'insight.tag.win': 'Thành tích', 'insight.tag.tip': 'Gợi ý',
+    'insight.tip.worst': 'Tuần tới: ưu tiên “{name}”. Giảm xuống phiên bản thật dễ (2 phút) để lấy lại nhịp.',
+    'insight.tip.great': 'Tuần tới: giữ nhịp, và cân nhắc thêm 1 thói quen nhỏ mới.',
+    'insight.tip.default': 'Tuần tới: chọn 1 thói quen quan trọng nhất và ưu tiên hoàn thành nó mỗi ngày.',
+
+    'me.title': 'Cá nhân', 'me.h1': 'Hồ sơ &amp;<br>cài đặt', 'me.nameLabel': 'Tên của bạn', 'me.namePh': 'Nhập tên',
+    'me.langLabel': 'Ngôn ngữ / Language', 'me.themeLabel': 'Giao diện', 'me.themeLight': 'Sáng', 'me.themeDark': 'Tối',
+    'me.checkins': 'lượt check-in', 'me.activeDays': 'ngày có hoạt động',
+    'me.dataSec': 'Dữ liệu (lưu trên máy này)', 'me.journalHistory': 'Nhật ký biết ơn ({n})',
+    'me.export': 'Sao lưu dữ liệu (xuất file)', 'me.import': 'Khôi phục từ file sao lưu',
+    'me.archived': 'Thói quen đã lưu trữ ({n})', 'me.sample': 'Nạp dữ liệu mẫu', 'me.reset': 'Xóa toàn bộ dữ liệu',
+    'me.installSec': 'Cài lên iPhone',
+    'me.installSteps': '1. Mở app bằng <b>Safari</b><br>2. Bấm nút <b>Chia sẻ</b><br>3. Chọn <b>“Thêm vào MH chính”</b><br>4. Mở app từ biểu tượng Momentum. Chạy được cả khi không có mạng.',
+    'me.installNote': 'Nên sao lưu mỗi tuần. Nếu xóa app hoặc xóa dữ liệu Safari, dữ liệu sẽ mất.',
+    'me.footer': 'Momentum v1.3 · Dữ liệu không rời khỏi điện thoại của bạn',
+
+    'hdetail.cur': 'ngày liên tiếp', 'hdetail.best': 'chuỗi dài nhất', 'hdetail.d30': '30 ngày',
+    'hdetail.totalGood': 'tổng lần hoàn thành', 'hdetail.totalBad': 'tổng lần giữ được',
+    'hdetail.today': 'Hôm nay', 'hdetail.notSched': '(không có lịch)',
+    'hdetail.unmark': 'Bỏ đánh dấu hôm nay', 'hdetail.markBad': 'Hôm nay tôi đã giữ được', 'hdetail.markGood': 'Đánh dấu hoàn thành',
+    'hdetail.fillTarget': 'Đủ {n}', 'hdetail.histTitle': 'Lịch sử · chạm vào ô để sửa ngày cũ', 'hdetail.byDow': 'Theo ngày trong tuần (8 tuần)',
+    'hdetail.goalsSec': 'Phục vụ mục tiêu', 'hdetail.edit': 'Sửa', 'hdetail.archive': 'Lưu trữ', 'hdetail.del': 'Xóa thói quen',
+
+    'hform.new': 'Thói quen mới', 'hform.edit': 'Sửa thói quen', 'hform.kind': 'Loại thói quen',
+    'hform.good': 'Xây dựng', 'hform.bad': 'Từ bỏ', 'hform.name': 'Tên thói quen', 'hform.namePh': 'VD: Chạy bộ 20 phút',
+    'hform.cat': 'Danh mục', 'hform.repeat': 'Lặp lại', 'hform.target': 'Mục tiêu mỗi lần (số lượng)',
+    'hform.unitPh': 'đơn vị: cốc, trang…', 'hform.targetHint': 'Để 1 nếu chỉ cần đánh dấu “đã làm”.',
+    'hform.time': 'Giờ dự kiến (tùy chọn)', 'hform.submitNew': 'Thêm thói quen', 'hform.submitSave': 'Lưu thay đổi',
+    'freq.everyday': 'Mỗi ngày', 'freq.weekdays': 'Ngày thường', 'freq.weekends': 'Cuối tuần',
+
+    'gdetail.paceBehind': 'Bạn đang chậm hơn kế hoạch. Cần khoảng <b>{n} {unit}/tuần</b> để kịp hạn.',
+    'gdetail.paceAhead': 'Bạn đang vượt kế hoạch. Rất tốt!',
+    'gdetail.paceOkNum': 'Đúng tiến độ. Giữ nhịp khoảng <b>{n} {unit}/tuần</b>.',
+    'gdetail.paceOk': 'Đúng tiến độ, cứ tiếp tục!',
+    'gdetail.paceLate': 'Đã quá hạn. Hãy cập nhật hạn chót mới thực tế hơn.',
+    'gdetail.updateSec': 'Cập nhật tiến độ', 'gdetail.saveVal': 'Lưu giá trị hiện tại',
+    'gdetail.lastUpd': 'Lần cập nhật gần nhất: {date} ({v} {unit})',
+    'gdetail.whySec': 'Lý do của tôi', 'gdetail.msSec': 'Cột mốc', 'gdetail.msPh': 'Thêm cột mốc…',
+    'gdetail.habitsSec': 'Thói quen hỗ trợ', 'gdetail.noHabits': 'Chưa gắn thói quen nào. Bấm “Sửa” để gắn thói quen giúp bạn đạt mục tiêu này.',
+    'gdetail.reopen': 'Mở lại', 'gdetail.complete': 'Hoàn thành', 'gdetail.del': 'Xóa mục tiêu',
+
+    'gform.new': 'Mục tiêu mới', 'gform.edit': 'Sửa mục tiêu', 'gform.title': 'Mục tiêu', 'gform.titlePh': 'VD: Giảm 5kg, Tiết kiệm 20 triệu',
+    'gform.why': 'Vì sao điều này quan trọng với bạn?', 'gform.whyPh': 'Lý do sẽ được nhắc lại khi bạn chững lại…',
+    'gform.measure': 'Đo tiến độ bằng', 'gform.num': 'Con số', 'gform.ms': 'Cột mốc',
+    'gform.unit': 'Đơn vị', 'gform.unitPh': 'kg, cuốn, triệu, km…', 'gform.start': 'Bắt đầu', 'gform.current': 'Hiện tại', 'gform.target': 'Đích',
+    'gform.msLabel': 'Các cột mốc (mỗi dòng 1 cột mốc)', 'gform.msPh': 'Bước 1…\nBước 2…',
+    'gform.deadline': 'Hạn chót', 'gform.habits': 'Thói quen hỗ trợ mục tiêu', 'gform.submitNew': 'Tạo mục tiêu', 'gform.submitSave': 'Lưu thay đổi',
+
+    'arch.title': 'Đã lưu trữ', 'arch.restore': 'Khôi phục', 'arch.empty': 'Không có thói quen nào được lưu trữ.',
+
+    'toast.needName': 'Hãy nhập tên thói quen', 'toast.needDay': 'Chọn ít nhất 1 ngày trong tuần',
+    'toast.habitAdded': 'Đã thêm thói quen mới', 'toast.saved': 'Đã lưu thay đổi',
+    'toast.journalSaved': 'Đã lưu nhật ký biết ơn', 'toast.journalCleared': 'Đã xóa ghi chép hôm nay',
+    'toast.themeDark': 'Đã bật chế độ tối', 'toast.themeLight': 'Đã bật chế độ sáng',
+    'toast.langEn': 'Switched to English', 'toast.langVi': 'Đã chuyển sang Tiếng Việt',
+    'toast.needGoal': 'Hãy nhập tên mục tiêu', 'toast.diffTarget': 'Giá trị bắt đầu và đích phải khác nhau', 'toast.needMs': 'Thêm ít nhất 1 cột mốc',
+    'toast.goalAdded': 'Đã tạo mục tiêu mới', 'toast.archived': 'Đã lưu trữ. Khôi phục trong tab Cá nhân.',
+    'toast.invalidVal': 'Giá trị không hợp lệ', 'toast.progUpdated': 'Đã cập nhật tiến độ',
+    'toast.msDone': 'Hoàn thành một cột mốc', 'toast.goalDone': 'Chúc mừng! Mục tiêu hoàn thành',
+    'toast.imported': 'Đã khôi phục dữ liệu', 'toast.invalidFile': 'File không hợp lệ',
+    'toast.sample': 'Đã nạp dữ liệu mẫu 45 ngày', 'toast.reset': 'Đã xóa dữ liệu', 'toast.nameSaved': 'Đã lưu tên',
+    'toast.milestone': 'Tròn {n} ngày “{name}”!', 'toast.allDone': 'Hoàn thành tất cả hôm nay!',
+    'toast.c1': 'Chuỗi {n} ngày liên tiếp', 'toast.c2': 'Thêm 1 lá phiếu cho phiên bản tốt hơn', 'toast.c3': 'Tuyệt vời, tiếp tục nhé', 'toast.c4': 'Đã được {n} ngày',
+
+    'confirm.import': 'Khôi phục {h} thói quen và {g} mục tiêu? Dữ liệu hiện tại sẽ bị thay thế.',
+    'confirm.delHabit': 'Xóa vĩnh viễn “{name}” và toàn bộ lịch sử?',
+    'confirm.goalReached': 'Bạn đã đạt mục tiêu! Đánh dấu hoàn thành?',
+    'confirm.delGoal': 'Xóa mục tiêu “{title}”?',
+    'confirm.sample': 'Dữ liệu mẫu sẽ THAY THẾ dữ liệu hiện tại. Tiếp tục?',
+    'confirm.reset': 'Xóa TOÀN BỘ thói quen, mục tiêu và lịch sử? Không thể hoàn tác.',
+
+    'rule.startTitle': 'Bắt đầu thật nhỏ', 'rule.startBody': 'Thêm 1–3 thói quen dễ đến mức không thể thất bại (VD: “Đọc 1 trang sách”). Khi đã đều đặn mới tăng dần độ khó.',
+    'rule.moreTitle': 'Cần thêm dữ liệu', 'rule.moreBody': 'Bạn mới có {n} ngày dữ liệu. Check-in đều đặn khoảng 1 tuần để app phân tích chính xác hơn.',
+    'rule.brokeTitle': 'Đừng lỡ 2 lần: {name}', 'rule.brokeBody': 'Hôm qua chuỗi của bạn bị ngắt. Lỡ 1 lần là chuyện bình thường. Quan trọng là hôm nay quay lại, kể cả chỉ làm phiên bản nhỏ nhất.',
+    'rule.almostTitle': 'Còn 1 ngày nữa là tròn {n} ngày!', 'rule.almostBody': '“{name}” đang có chuỗi {cur} ngày. Hoàn thành hôm nay để chạm mốc {n} ngày.',
+    'rule.hitTitle': 'Tròn {n} ngày “{name}”', 'rule.hitBody': 'Một cột mốc đáng tự hào. Bằng chứng rõ ràng rằng bạn là người làm được điều này.',
+    'rule.hardTitle': '“{name}” đang quá khó?', 'rule.hardBody': 'Bạn chỉ {verb} {pct}% trong 14 ngày qua.{smaller} Làm đều quan trọng hơn làm nhiều.',
+    'rule.smallerNum': ' Thử giảm từ {a} xuống {b} {unit}.', 'rule.smallerBin': ' Thử rút gọn còn 2 phút, hoặc giảm số ngày trong tuần.',
+    'rule.verbGood': 'hoàn thành', 'rule.verbBad': 'giữ được',
+    'rule.upTitle': 'Sẵn sàng nâng cấp “{name}”', 'rule.upBody': '{pct}% trong 14 ngày, rất ấn tượng! Nếu thấy quá dễ, hãy tăng độ khó khoảng 10% để tiếp tục tiến bộ.',
+    'rule.dowTitle': '{dow} hay bỏ lỡ', 'rule.dowBody': 'Bạn chỉ {verb} “{name}” {c}/{s} lần vào {dow}, so với {pct}% các ngày khác. Thử đổi giờ, chuẩn bị từ tối hôm trước, hoặc đặt mục tiêu nhẹ hơn cho ngày này.',
+    'rule.stackTitle': 'Gắn thói quen vào nhau', 'rule.stackBody': '“{strong}” là thói quen vững nhất của bạn ({pct}%). Hãy dùng nó làm mỏ neo: “Sau khi {strongLow}, tôi sẽ {weakLow}.”',
+    'rule.moodUpTitle': 'Tâm trạng tốt hơn {pct}%', 'rule.moodUpBody': 'Những ngày bạn {what}, điểm tâm trạng cao hơn rõ rệt. Đây là lý do tuyệt vời để duy trì!',
+    'rule.moodWhatGood': 'làm “{name}”', 'rule.moodWhatBad': 'giữ được “{name}”',
+    'rule.moodDownTitle': 'Tâm trạng đang đi xuống', 'rule.moodDownBody': 'Tuần này tâm trạng thấp hơn tuần trước. Hãy ưu tiên ngủ đủ, vận động nhẹ, và đừng tự trách nếu lỡ vài thói quen.',
+    'rule.gBehindTitle': 'Chậm tiến độ: {title}', 'rule.gBehindBody': 'Đang ở {p}%, trong khi theo kế hoạch nên đạt {e}% (còn {left} ngày).{need}',
+    'rule.gNeed': ' Cần khoảng {n} {unit}/tuần để kịp hạn.',
+    'rule.gAheadTitle': 'Vượt tiến độ: {title}', 'rule.gAheadBody': 'Bạn đã đạt {p}%, nhanh hơn kế hoạch. Tuyệt vời, cứ giữ đà này!',
+    'rule.gLateTitle': 'Quá hạn: {title}', 'rule.gLateBody': 'Mục tiêu đã quá hạn {n} ngày ở mức {p}%. Hãy đặt lại hạn chót thực tế hơn hoặc chia nhỏ thành cột mốc.',
+    'rule.gDoneTitle': 'Đạt mục tiêu: {title}', 'rule.gDoneBody': 'Bạn đã chạm đích! Hãy đánh dấu hoàn thành và tự thưởng cho mình.',
+    'rule.gNoHabitTitle': 'Gắn thói quen cho “{title}”', 'rule.gNoHabitBody': 'Mục tiêu chỉ là đích đến, thói quen mới là con đường. Hãy gắn ít nhất 1 thói quen hằng ngày cho mục tiêu này.',
+    'rule.ovUpTitle': 'Đang tiến bộ rõ rệt', 'rule.ovUpBody': 'Tỷ lệ hoàn thành tuần này {r}%, tăng {d}% so với tuần trước.',
+    'rule.ovDownTitle': 'Tuần này hơi chững lại', 'rule.ovDownBody': 'Tỷ lệ giảm từ {rp}% xuống {r}%. Bạn có đang ôm quá nhiều thói quen? Tạm lưu trữ bớt 1 cái để tập trung.',
+    'rule.tooManyTitle': 'Quá nhiều thói quen?', 'rule.tooManyBody': 'Bạn đang theo dõi {n} thói quen. Nghiên cứu cho thấy tập trung vào 3–5 thói quen sẽ hiệu quả hơn.',
+
+    'nav.label': 'Điều hướng',
+    'today.allTags': 'Tất cả',
+    'hform.tags': 'Tag phân loại (tùy chọn)',
+    'hform.tagsPh': 'Tag riêng (VD: gym, ielts…)',
+    'hform.tagAdd': 'Thêm',
+    'insight.tag.daily': 'Lời khuyên hôm nay · {date}',
+    'daily.fallbackHabit': 'thói quen ưu tiên nhất',
+    'daily.fallbackGoal': 'mục tiêu hiện tại',
+    'daily.0.title': 'Quy tắc 2 phút cho “{habit}”',
+    'daily.0.body': 'Nếu hôm nay thấy lười, chỉ cần bắt đầu “{habit}” đúng 2 phút. Khởi động mới là phần khó nhất — khi đã vào guồng bạn sẽ tự muốn làm tiếp.',
+    'daily.1.title': 'Thiết kế môi trường trước khi đi ngủ',
+    'daily.1.body': 'Chuẩn bị sẵn đồ dùng cho “{habit}” ngay tối nay (đặt giày cạnh cửa, để sách trên bàn). Giảm ma sát xuống gần bằng 0 để sáng mai không cần suy nghĩ.',
+    'daily.2.title': 'Tập trung vào hệ thống cho “{goal}”',
+    'daily.2.body': 'Thay vì chỉ nhìn vào đích đến “{goal}”, hãy tự hỏi: hôm nay mình có hoàn thành đúng 1 bước nhỏ phục vụ nó không?',
+    'daily.3.title': 'Chống gián đoạn bằng lịch cụ thể',
+    'daily.3.body': 'Thử viết nhẩm câu: “Tôi sẽ làm {habit} vào lúc [giờ] tại [địa điểm]”. Kế hoạch cụ thể giúp tăng gấp đôi xác suất hoàn thành.',
+    'daily.4.title': 'Đừng để lỡ 2 ngày liên tiếp',
+    'daily.4.body': 'Bỏ lỡ 1 ngày là tai nạn, bỏ lỡ 2 ngày là bắt đầu một thói quen mới. Hôm nay hãy ưu tiên giữ chuỗi cho “{habit}”.',
+    'daily.5.title': 'Gộp niềm vui với “{habit}”',
+    'daily.5.body': 'Kết hợp “{habit}” với thứ bạn thích (nghe podcast hay, uống trà ngon sau khi xong) để não bộ liên kết thói quen này với cảm giác tích cực.',
+    'daily.6.title': 'Kiểm tra năng lượng, không chỉ thời gian',
+    'daily.6.body': 'Đặt thói quen khó nhất vào khung giờ bạn tỉnh táo nhất trong ngày. Làm “{habit}” lúc còn đầy pin sẽ nhẹ nhàng hơn nhiều.',
+    'daily.7.title': 'Ăn mừng chiến thắng nhỏ',
+    'daily.7.body': 'Ngay sau khi check-in “{habit}”, hãy dừng 5 giây ghi nhận bản thân. Cảm giác hoàn thành ngay lập tức giúp củng cố vòng lặp thói quen.',
+    'daily.8.title': 'Giảm bớt lực cản cho “{goal}”',
+    'daily.8.body': 'Điều gì đang làm bạn chậm lại với “{goal}”? Hãy bỏ bớt 1 phiền nhiễu nhỏ hôm nay (tắt thông báo, đặt điện thoại ở phòng khác 30 phút).',
+    'daily.9.title': 'Nhìn lại cuối ngày trong 1 phút',
+    'daily.9.body': 'Tối nay hãy ghi 1 câu vào Nhật ký biết ơn và chọn cảm xúc thật của bạn. Tự quan sát mỗi ngày giúp bạn hiểu rõ điều gì thực sự tạo động lực.',
+  },
+  en: {
+    'nav.today': 'Today', 'nav.dash': 'Dashboard', 'nav.goals': 'Goals', 'nav.insight': 'Insights', 'nav.me': 'Profile',
+    'greet.morning': 'Good morning', 'greet.noon': 'Good afternoon', 'greet.afternoon': 'Good afternoon', 'greet.evening': 'Good evening',
+    'greet.you': 'friend',
+    'today.h1': 'Your<br>today', 'today.done': 'completed', 'today.addHabit': 'Add habit',
+    'today.whyTitle': 'Remember your why · {title}', 'today.whyBack': 'Come back to “{name}” today, even just a tiny step.',
+    'today.unscheduled': 'Not scheduled today', 'today.moodQ': 'How are you feeling today?',
+    'today.restTitle': 'Rest day', 'today.restSub': 'Recovery is part of progress.',
+    'today.emptyTitle': 'Start your journey', 'today.emptySub': 'Add your first habit. Make it so small you cannot fail.',
+    'today.btnAdd': '+ Add habit', 'today.btnSample': 'Try sample data',
+    'habit.badLabel': 'Break bad habit', 'habit.streakGood': '{n}-day streak', 'habit.streakBad': '{n} clean days',
+
+    'journal.title': 'Evening gratitude journal', 'journal.prompt': 'What are you grateful for today?',
+    'journal.ph': 'Today I am grateful for…', 'journal.save': 'Save entry', 'journal.savedTag': 'Saved today',
+    'journal.historyBtn': 'History ({n})', 'journal.historyTitle': 'Gratitude journal', 'journal.empty': 'No entries yet. Write one thing you are grateful for each evening.',
+
+    'dash.title': 'Dashboard', 'dash.h1': 'Your<br>progress', 'dash.emptyTitle': 'No data yet', 'dash.emptySub': 'Add habits and check in to see your charts.',
+    'dash.msg80': 'Great momentum!', 'dash.msg60': 'On the right track', 'dash.msg40': 'Needs a little push', 'dash.msg0': 'Restart with small steps',
+    'dash.rate7': '7-day completion: {v}', 'dash.vsLast': '{arrow} {n}% vs last week',
+    'dash.curStreak': 'Current streak', 'dash.days': 'days', 'dash.bestStreak': 'Longest: {n} days',
+    'dash.rate30': '30-day rate', 'dash.checkins': '{n} check-ins',
+    'dash.last7': 'Last 7 days', 'dash.pctDone': '% completed',
+    'dash.history': 'Habit history', 'dash.weeks15': 'Last 15 weeks · {freq}', 'dash.d30': '30d: {v}', 'dash.total': 'Total: {n}',
+    'dash.mood14': '14-day mood', 'dash.noData': 'No data yet', 'dash.all30': 'All habits · 30 days',
+
+    'goals.title': 'Goals', 'goals.h1': 'My<br>goals', 'goals.emptyTitle': 'No goals yet',
+    'goals.emptySub': 'Set a clear goal with a deadline and write down why it matters to you.',
+    'goals.btnAdd': '+ Add goal', 'goals.completedSec': 'Completed', 'goals.tag': 'Goal {n} · {cat}',
+    'goals.milestonesCount': '{done}/{total} milestones', 'goals.daysLeft': '{n} days left · due {date}', 'goals.overdue': '{n} days overdue',
+    'goals.status.done': 'Completed', 'goals.status.reached': 'Goal reached', 'goals.status.late': 'Overdue',
+    'goals.status.none': 'No deadline', 'goals.status.behind': 'Behind pace', 'goals.status.ahead': 'Ahead of pace', 'goals.status.ok': 'On track',
+
+    'insight.title': 'Insights', 'insight.offline': 'On-device analysis · offline', 'insight.h2': 'Advice<br>for you',
+    'insight.weekRep': '7-day report', 'insight.checkinsTag': '{n} check-ins', 'insight.rateLabel': 'completion rate',
+    'insight.best': 'Strongest', 'insight.worst': 'Needs focus',
+    'insight.tag.habit': 'Habit', 'insight.tag.goal': 'Goal', 'insight.tag.mood': 'Mood', 'insight.tag.win': 'Win', 'insight.tag.tip': 'Tip',
+    'insight.tip.worst': 'Next week: focus on “{name}”. Shrink it to an easy 2-minute version to rebuild momentum.',
+    'insight.tip.great': 'Next week: keep your rhythm, and consider adding one small new habit.',
+    'insight.tip.default': 'Next week: pick your single most important habit and prioritize it every day.',
+
+    'me.title': 'Profile', 'me.h1': 'Profile &amp;<br>settings', 'me.nameLabel': 'Your name', 'me.namePh': 'Enter your name',
+    'me.langLabel': 'Language / Ngôn ngữ', 'me.themeLabel': 'Appearance', 'me.themeLight': 'Light', 'me.themeDark': 'Dark',
+    'me.checkins': 'total check-ins', 'me.activeDays': 'active days',
+    'me.dataSec': 'Data (stored on this device)', 'me.journalHistory': 'Gratitude journal ({n})',
+    'me.export': 'Backup data (export JSON)', 'me.import': 'Restore from backup file',
+    'me.archived': 'Archived habits ({n})', 'me.sample': 'Load sample data', 'me.reset': 'Delete all data',
+    'me.installSec': 'Install on iPhone',
+    'me.installSteps': '1. Open this app in <b>Safari</b><br>2. Tap the <b>Share</b> button<br>3. Choose <b>“Add to Home Screen”</b><br>4. Launch Momentum from your Home Screen. Works offline.',
+    'me.installNote': 'Back up weekly. Deleting the app or clearing Safari data will erase local storage.',
+    'me.footer': 'Momentum v1.3 · Your data never leaves your phone',
+
+    'hdetail.cur': 'current streak', 'hdetail.best': 'best streak', 'hdetail.d30': '30-day rate',
+    'hdetail.totalGood': 'total completions', 'hdetail.totalBad': 'total clean days',
+    'hdetail.today': 'Today', 'hdetail.notSched': '(not scheduled)',
+    'hdetail.unmark': 'Undo today', 'hdetail.markBad': 'Stayed clean today', 'hdetail.markGood': 'Mark as done',
+    'hdetail.fillTarget': 'Complete {n}', 'hdetail.histTitle': 'History · tap a square to edit past days', 'hdetail.byDow': 'By weekday (8 weeks)',
+    'hdetail.goalsSec': 'Supports goals', 'hdetail.edit': 'Edit', 'hdetail.archive': 'Archive', 'hdetail.del': 'Delete habit',
+
+    'hform.new': 'New habit', 'hform.edit': 'Edit habit', 'hform.kind': 'Habit type',
+    'hform.good': 'Build', 'hform.bad': 'Break', 'hform.name': 'Habit name', 'hform.namePh': 'e.g. Run 20 minutes',
+    'hform.cat': 'Category', 'hform.repeat': 'Repeat', 'hform.target': 'Daily target (count)',
+    'hform.unitPh': 'unit: cups, pages…', 'hform.targetHint': 'Keep at 1 for a simple yes/no check-in.',
+    'hform.time': 'Planned time (optional)', 'hform.submitNew': 'Add habit', 'hform.submitSave': 'Save changes',
+    'freq.everyday': 'Every day', 'freq.weekdays': 'Weekdays', 'freq.weekends': 'Weekends',
+
+    'gdetail.paceBehind': 'You are behind schedule. Aim for about <b>{n} {unit}/week</b> to finish on time.',
+    'gdetail.paceAhead': 'You are ahead of schedule. Keep it up!',
+    'gdetail.paceOkNum': 'Right on track. Keep a pace of about <b>{n} {unit}/week</b>.',
+    'gdetail.paceOk': 'Right on track, keep going!',
+    'gdetail.paceLate': 'Past deadline. Consider setting a more realistic target date.',
+    'gdetail.updateSec': 'Update progress', 'gdetail.saveVal': 'Save current value',
+    'gdetail.lastUpd': 'Last updated: {date} ({v} {unit})',
+    'gdetail.whySec': 'My why', 'gdetail.msSec': 'Milestones', 'gdetail.msPh': 'Add a milestone…',
+    'gdetail.habitsSec': 'Supporting habits', 'gdetail.noHabits': 'No habits linked yet. Tap “Edit” to link habits that drive this goal.',
+    'gdetail.reopen': 'Reopen', 'gdetail.complete': 'Complete', 'gdetail.del': 'Delete goal',
+
+    'gform.new': 'New goal', 'gform.edit': 'Edit goal', 'gform.title': 'Goal', 'gform.titlePh': 'e.g. Lose 5kg, Read 20 books',
+    'gform.why': 'Why does this matter to you?', 'gform.whyPh': 'Shown back to you when momentum dips…',
+    'gform.measure': 'Track progress by', 'gform.num': 'Number', 'gform.ms': 'Milestones',
+    'gform.unit': 'Unit', 'gform.unitPh': 'kg, books, km…', 'gform.start': 'Start', 'gform.current': 'Current', 'gform.target': 'Target',
+    'gform.msLabel': 'Milestones (one per line)', 'gform.msPh': 'Step 1…\nStep 2…',
+    'gform.deadline': 'Deadline', 'gform.habits': 'Supporting habits', 'gform.submitNew': 'Create goal', 'gform.submitSave': 'Save changes',
+
+    'arch.title': 'Archived', 'arch.restore': 'Restore', 'arch.empty': 'No archived habits.',
+
+    'toast.needName': 'Please enter a habit name', 'toast.needDay': 'Pick at least one day of the week',
+    'toast.habitAdded': 'Habit added', 'toast.saved': 'Changes saved',
+    'toast.journalSaved': 'Gratitude entry saved', 'toast.journalCleared': 'Cleared today’s entry',
+    'toast.themeDark': 'Dark mode enabled', 'toast.themeLight': 'Light mode enabled',
+    'toast.langEn': 'Switched to English', 'toast.langVi': 'Đã chuyển sang Tiếng Việt',
+    'toast.needGoal': 'Please enter a goal title', 'toast.diffTarget': 'Start and target values must differ', 'toast.needMs': 'Add at least one milestone',
+    'toast.goalAdded': 'Goal created', 'toast.archived': 'Archived. Restore anytime in Profile.',
+    'toast.invalidVal': 'Invalid number', 'toast.progUpdated': 'Progress updated',
+    'toast.msDone': 'Milestone completed', 'toast.goalDone': 'Congrats! Goal completed',
+    'toast.imported': 'Backup restored', 'toast.invalidFile': 'Invalid backup file',
+    'toast.sample': 'Loaded 45-day sample data', 'toast.reset': 'All data cleared', 'toast.nameSaved': 'Name saved',
+    'toast.milestone': '{n}-day milestone on “{name}”!', 'toast.allDone': 'All habits done for today!',
+    'toast.c1': '{n}-day streak', 'toast.c2': 'Another vote for your better self', 'toast.c3': 'Nice work, keep going', 'toast.c4': '{n} days strong',
+
+    'confirm.import': 'Restore {h} habits and {g} goals? Current data will be replaced.',
+    'confirm.delHabit': 'Permanently delete “{name}” and all its history?',
+    'confirm.goalReached': 'You reached your goal! Mark as completed?',
+    'confirm.delGoal': 'Delete goal “{title}”?',
+    'confirm.sample': 'Sample data will REPLACE your current data. Continue?',
+    'confirm.reset': 'Delete ALL habits, goals, and history? This cannot be undone.',
+
+    'rule.startTitle': 'Start tiny', 'rule.startBody': 'Add 1–3 habits so easy you cannot fail (e.g. “Read 1 page”). Scale up only after consistency.',
+    'rule.moreTitle': 'Need more data', 'rule.moreBody': 'You have {n} days logged so far. Check in for about a week for sharper insights.',
+    'rule.brokeTitle': 'Never miss twice: {name}', 'rule.brokeBody': 'Your streak broke yesterday. Missing once is normal — what matters is showing up today, even for 2 minutes.',
+    'rule.almostTitle': '1 day away from {n} days!', 'rule.almostBody': '“{name}” is at {cur} days. Complete it today to hit the {n}-day milestone.',
+    'rule.hitTitle': '{n} days on “{name}”', 'rule.hitBody': 'A milestone to be proud of — clear proof of who you are becoming.',
+    'rule.hardTitle': 'Is “{name}” too ambitious?', 'rule.hardBody': 'You only {verb} {pct}% over the last 14 days.{smaller} Consistency beats intensity.',
+    'rule.smallerNum': ' Try lowering from {a} to {b} {unit}.', 'rule.smallerBin': ' Try a 2-minute version or fewer days per week.',
+    'rule.verbGood': 'completed', 'rule.verbBad': 'stayed clean on',
+    'rule.upTitle': 'Ready to level up “{name}”', 'rule.upBody': '{pct}% over 14 days — impressive! If it feels easy, raise the bar by ~10%.',
+    'rule.dowTitle': '{dow} is a weak spot', 'rule.dowBody': 'You only {verb} “{name}” {c}/{s} times on {dow}, vs {pct}% on other days. Try shifting the time, prepping the night before, or setting a lighter goal.',
+    'rule.stackTitle': 'Habit stacking opportunity', 'rule.stackBody': '“{strong}” is your strongest habit ({pct}%). Use it as an anchor: “After I {strongLow}, I will {weakLow}.”',
+    'rule.moodUpTitle': 'Mood is {pct}% higher', 'rule.moodUpBody': 'On days when you {what}, your mood score is noticeably higher. Great reason to keep it up!',
+    'rule.moodWhatGood': 'do “{name}”', 'rule.moodWhatBad': 'keep “{name}”',
+    'rule.moodDownTitle': 'Mood trending down', 'rule.moodDownBody': 'Your mood is lower than last week. Prioritize sleep, light movement, and be kind to yourself if you miss a habit.',
+    'rule.gBehindTitle': 'Behind pace: {title}', 'rule.gBehindBody': 'Currently at {p}%, while the schedule expects {e}% ({left} days left).{need}',
+    'rule.gNeed': ' Aim for ~{n} {unit}/week to catch up.',
+    'rule.gAheadTitle': 'Ahead of pace: {title}', 'rule.gAheadBody': 'You are at {p}%, ahead of schedule. Keep that momentum going!',
+    'rule.gLateTitle': 'Overdue: {title}', 'rule.gLateBody': 'Past deadline by {n} days at {p}%. Set a realistic new deadline or break it into milestones.',
+    'rule.gDoneTitle': 'Goal reached: {title}', 'rule.gDoneBody': 'You hit the target! Mark it complete and celebrate.',
+    'rule.gNoHabitTitle': 'Link a habit to “{title}”', 'rule.gNoHabitBody': 'Goals set direction, habits create progress. Link at least one daily habit to this goal.',
+    'rule.ovUpTitle': 'Clear upward trend', 'rule.ovUpBody': 'Your completion rate is {r}% this week, up {d}% from last week.',
+    'rule.ovDownTitle': 'Slower week', 'rule.ovDownBody': 'Completion dropped from {rp}% to {r}%. Trying to juggle too many habits? Archive one temporarily to refocus.',
+    'rule.tooManyTitle': 'Too many habits?', 'rule.tooManyBody': 'You are tracking {n} active habits. Focusing on 3–5 at a time usually yields better results.',
+
+    'nav.label': 'Navigation',
+    'today.allTags': 'All',
+    'hform.tags': 'Classification tags (optional)',
+    'hform.tagsPh': 'Custom tag (e.g. gym, focus…)',
+    'hform.tagAdd': 'Add',
+    'insight.tag.daily': 'Today’s advice · {date}',
+    'daily.fallbackHabit': 'your top habit',
+    'daily.fallbackGoal': 'your main goal',
+    'daily.0.title': '2-minute rule for “{habit}”',
+    'daily.0.body': 'Feeling low on energy? Commit to just 2 minutes of “{habit}”. Starting is the hardest part — momentum usually carries you forward.',
+    'daily.1.title': 'Set up your environment tonight',
+    'daily.1.body': 'Prep what you need for “{habit}” tonight (shoes by the door, book on your desk). Make the right action the easiest option tomorrow.',
+    'daily.2.title': 'Focus on the system behind “{goal}”',
+    'daily.2.body': 'Instead of staring at the finish line for “{goal}”, ask yourself: did I complete one small step that moves me closer today?',
+    'daily.3.title': 'Use a clear when-and-where plan',
+    'daily.3.body': 'Fill in the blank: “I will do {habit} at [time] in [place].” Specific implementation intentions double your follow-through.',
+    'daily.4.title': 'Never miss two days in a row',
+    'daily.4.body': 'Missing once is an accident; missing twice starts a new pattern. Prioritize showing up for “{habit}” today.',
+    'daily.5.title': 'Pair “{habit}” with something fun',
+    'daily.5.body': 'Bundle “{habit}” with a reward you enjoy (a favorite podcast or tea right after) so your brain looks forward to it.',
+    'daily.6.title': 'Match energy, not just time',
+    'daily.6.body': 'Schedule your hardest habit during your peak energy window. Doing “{habit}” with a full battery takes half the willpower.',
+    'daily.7.title': 'Celebrate small wins immediately',
+    'daily.7.body': 'Right after checking off “{habit}”, pause for 5 seconds and acknowledge the win. Instant satisfaction reinforces the habit loop.',
+    'daily.8.title': 'Remove one obstacle for “{goal}”',
+    'daily.8.body': 'What slows you down on “{goal}”? Remove one tiny distraction today (mute notifications or put your phone in another room for 30 minutes).',
+    'daily.9.title': '1-minute evening reflection',
+    'daily.9.body': 'Write one line in your gratitude journal tonight and log your mood. Daily self-awareness reveals what truly fuels your motivation.',
+  },
+};
+
+export function t(key, params) {
+  const l = getLang();
+  let s = (STR[l] && STR[l][key]) ?? STR.vi[key] ?? key;
+  if (params) s = s.replace(/\{(\w+)\}/g, (_, k) => (params[k] !== undefined ? params[k] : ''));
+  return s;
+}
