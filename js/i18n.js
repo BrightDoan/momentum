@@ -218,11 +218,11 @@ const STR = {
     'daily.9.body': 'Tối nay hãy ghi 1 câu vào Nhật ký biết ơn và chọn cảm xúc thật của bạn. Tự quan sát mỗi ngày giúp bạn hiểu rõ điều gì thực sự tạo động lực.',
 
     // v2.0: Energy + 2-min mode
-    'energy.label': 'Năng lượng hôm nay',
-    'energy.high': 'Đầy pin', 'energy.normal': 'Bình thường', 'energy.low': 'Pin yếu',
-    'energy.lowBanner': 'Chế độ Pin yếu đang bật: Mọi thói quen đã thu nhỏ về bản 2 phút để bạn giữ chuỗi mà không áp lực.',
-    'energy.minPrefix': 'Bản 2 phút: ', 'energy.defaultMin': 'Làm phiên bản 2 phút',
-    'hform.minVer': 'Phiên bản 2 phút khi mệt (tùy chọn)', 'hform.minPh': 'VD: Đi bộ 2 phút, Đọc 1 trang…',
+    'energy.label': 'Trạng thái hôm nay',
+    'energy.high': 'Khỏe', 'energy.normal': 'Bình thường', 'energy.low': 'Mệt / Lười',
+    'energy.lowBanner': 'Đang bật mức nhẹ: hôm nay chỉ cần làm phần tối thiểu bên dưới vẫn được tính giữ chuỗi.',
+    'energy.minPrefix': 'Mức nhẹ khi mệt: ', 'energy.defaultMin': 'Chỉ cần làm 2 phút để giữ chuỗi',
+    'hform.minVer': 'Mức nhẹ khi mệt / bận (tùy chọn)', 'hform.minPh': 'VD: Đi bộ 5 phút, Đọc 1 trang…',
 
     // v2.0: SOS 90s
     'sos.btn': 'SOS', 'sos.title': 'Cắt cơn trong 90 giây',
@@ -410,14 +410,14 @@ const STR = {
     'lazy.oneCard': 'Chỉ 1 thẻ',
     'lazy.allCards': 'Xem tất cả',
     'lazy.oneCardHint': 'Tập trung 1 thẻ · còn {n} việc',
-    'lazy.title': 'Cứu lười · 60 giây',
-    'lazy.sub': 'Làm đúng 60 giây bản nhỏ nhất — xong nghỉ cũng tính.',
+    'lazy.title': 'Khởi động nhanh · 60 giây',
+    'lazy.sub': 'Không cần làm hết — chỉ cần thử 60 giây ở mức nhẹ nhất bên dưới là tính giữ chuỗi.',
     'lazy.rule': 'Bắt đầu 60 giây để tạo đà.',
     'lazy.startProof': 'Đã bắt đầu · Chụp ảnh Locket',
     'lazy.doneCue': 'Xong 60 giây! Chụp ảnh giữ chuỗi ngay.',
     'lazy.bounceTitle': 'Hôm qua nghỉ rồi — đừng bỏ 2 ngày liên tiếp',
-    'lazy.bounceSub': 'Bật chế độ 2 phút để quay lại thật nhẹ.',
-    'lazy.bounceBtn': 'Bật chế độ 2 phút',
+    'lazy.bounceSub': 'Bật mức nhẹ (chỉ làm phần tối thiểu) để quay lại thật dễ.',
+    'lazy.bounceBtn': 'Bật mức nhẹ hôm nay',
     'ui.swipeCheck': 'Check-in →',
     'ui.swipeDetail': '← Chi tiết',
     'ui.peekDetail': 'Chi tiết ↗',
@@ -604,11 +604,11 @@ const STR = {
     'daily.9.body': 'Write one line in your gratitude journal tonight and log your mood. Daily self-awareness reveals what truly fuels your motivation.',
 
     // v2.0: Energy + 2-min mode
-    'energy.label': 'Today’s energy',
-    'energy.high': 'High', 'energy.normal': 'Normal', 'energy.low': 'Low battery',
-    'energy.lowBanner': 'Low-Battery Mode active: Every habit is scaled to its 2-minute minimum so you keep your streak without burnout.',
-    'energy.minPrefix': '2-min version: ', 'energy.defaultMin': 'Do the 2-minute version',
-    'hform.minVer': '2-minute version for low-energy days (optional)', 'hform.minPh': 'e.g. Walk 2 min, Read 1 page…',
+    'energy.label': 'How do you feel today?',
+    'energy.high': 'Great', 'energy.normal': 'Normal', 'energy.low': 'Tired / Busy',
+    'energy.lowBanner': 'Light mode on: just do the easy fallback below to keep your streak.',
+    'energy.minPrefix': 'Easy fallback: ', 'energy.defaultMin': 'Just do 2 minutes to keep your streak',
+    'hform.minVer': 'Easy fallback for tired days (optional)', 'hform.minPh': 'e.g. Walk 5 min, Read 1 page…',
 
     // v2.0: SOS 90s
     'sos.btn': 'SOS', 'sos.title': 'Ride out the urge (90s)',
