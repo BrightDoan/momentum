@@ -1,5 +1,6 @@
-import { state, save, replaceState, resetState, CATS, BAD, dkey, addDays, today, uid, getCount, setCount, freezeDay, setMissReason } from './store.js';
+import { state, save, replaceState, resetState, CATS, BAD, dkey, parseKey, addDays, today, uid, getCount, setCount, freezeDay, setMissReason } from './store.js';
 import * as A from './analytics.js';
+import * as P from './photos.js';
 import { pickQuote } from './quotes.js';
 import { makeSample } from './sample.js';
 import { t, getLang, setLang, catLabel, dowShort, fmtDate, fmtShort, daysText } from './i18n.js';
@@ -23,6 +24,20 @@ let dashHabit = null;
 let todayTag = '';
 let lastDay = dkey();
 let activeTimer = null;
+let cachedPhotos = [];
+
+async function loadPhotos() {
+  try { cachedPhotos = await P.getAllPhotos(); } catch { cachedPhotos = []; }
+  render();
+}
+function weekRangeText(wk) {
+  const s = parseKey(wk), e = addDays(s, 6);
+  if (getLang() === 'en') {
+    const ms = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${ms[s.getMonth()]} ${s.getDate()} – ${ms[e.getMonth()]} ${e.getDate()}`;
+  }
+  return `${s.getDate()}/${s.getMonth() + 1} – ${e.getDate()}/${e.getMonth() + 1}`;
+}
 
 const getEnergy = (k = dkey()) => (state.energy && state.energy[k]) || 'normal';
 const isLowEnergy = (k = dkey()) => getEnergy(k) === 'low';
@@ -149,6 +164,12 @@ function viewToday() {
   const shown = todayTag ? hs.filter(h => (h.tags || []).includes(todayTag)) : hs;
   const pendingGood = shown.filter(h => h.kind !== 'bad' && getCount(h.id, k) < effectiveTarget(h, k));
 
+  const curWeek = P.weekId(now);
+  const prevWeeks = [...new Set(cachedPhotos.map(p => p.weekId))].filter(w => w < curWeek).sort();
+  const prevWk = prevWeeks[0] || null;
+  const prevWkPhotos = prevWk ? cachedPhotos.filter(p => p.weekId === prevWk) : [];
+  const curWkPhotos = cachedPhotos.filter(p => p.weekId === curWeek);
+
   return `
   <header class="top">
     <div class="row gap">
@@ -166,11 +187,26 @@ function viewToday() {
     ${hs.length ? `<div class="right"><div class="big">${done}/${hs.length}</div><div class="muted xs mt-xs">${t('today.done')}</div></div>` : ''}
   </div>
 
+  ${prevWk ? `<section class="card mt" style="background:var(--violet);color:#fff">
+    <div class="eyebrow">${t('photo.prevBannerEyebrow')}</div>
+    <div class="h3 mt-xs">${t('photo.prevBannerTitle', { n: prevWkPhotos.length, range: weekRangeText(prevWk) })}</div>
+    <div class="sm op8 mt-xs">${t('photo.prevBannerSub')}</div>
+    <button class="btn sm mt" style="background:#fff;color:#151515" data-act="open-recap" data-wk="${prevWk}">${t('photo.prevBannerBtn')}</button>
+  </section>` : ''}
+
   <section class="card dark mt">
     <div class="eyebrow">${esc(q.label)}</div>
     <div class="quote">“${esc(q.text)}”</div>
     <div class="xs op6 mt-s">— ${esc(q.author)}</div>
   </section>
+
+  ${curWkPhotos.length ? `<section class="card white mt">
+    <div class="row between gap-s">
+      <div class="b sm">${t('photo.weekStrip', { n: curWkPhotos.length })}</div>
+      <button class="link xs" data-act="open-recap" data-wk="${curWeek}">${t('photo.recapBtn')}</button>
+    </div>
+    <div class="locket-strip mt-s">${curWkPhotos.map((p, i) => `<button class="locket-thumb" data-act="open-recap" data-wk="${curWeek}" data-idx="${i}" aria-label="${esc(p.habitName)}"><img src="${p.dataUrl}" alt=""><span>${esc(p.habitName)}</span></button>`).join('')}</div>
+  </section>` : ''}
 
   ${hs.length ? `<section class="card white mt">
     <div class="row between"><div class="eyebrow">${t('energy.label')}</div><span class="xs muted">${t('freeze.badge', { n: A.freezesAvailable() })}</span></div>
@@ -518,6 +554,7 @@ function viewMe() {
 
   <div class="section-title">${t('me.dataSec')}</div>
   <section class="card white">
+    <button class="check-row" style="padding-left:0" data-act="open-recap" data-wk="${P.weekId(today())}"><span class="grow b">${t('photo.recapTitle')} (${cachedPhotos.filter(p => p.weekId === P.weekId(today())).length})</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-challenges"><span class="grow b">${t('chal.btn')}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-journals"><span class="grow b">${t('me.journalHistory', { n: jCount })}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="export"><span class="grow b">${t('me.export')}</span>›</button>
@@ -1136,6 +1173,7 @@ const actions = {
     else { delete state.journals[k]; save(); render(); toast(t('toast.journalCleared')); }
   },
   'open-journals': () => openJournals(),
+  'open-recap': el => openRecap(el.dataset.wk || P.weekId(today()), parseInt(el.dataset.idx || '0', 10)),
   'filter-tag': el => { todayTag = el.dataset.v || ''; render(); },
   'add-habit': () => habitForm(null),
   'edit-habit': el => habitForm(el.dataset.id),
@@ -1143,7 +1181,9 @@ const actions = {
   'check': el => {
     const h = findHabit(el.dataset.id), k = dkey(), cnt = getCount(h.id, k), tgt = effectiveTarget(h, k);
     if (tgt > 12) return openHabit(h.id);
-    setToday(h.id, cnt >= tgt ? 0 : cnt + 1); render();
+    if (cnt >= tgt) { setToday(h.id, 0); render(); return; }
+    if (cnt + 1 >= tgt) return openProofSheet(h.id, tgt);
+    setToday(h.id, cnt + 1); render();
   },
   'set-today': el => { setToday(el.dataset.id, parseInt(el.dataset.v, 10)); refresh(); },
   'toggle-day': el => {
@@ -1192,9 +1232,146 @@ const actions = {
   'reset': () => {
     if (!confirm(t('confirm.reset'))) return;
     const lang = getLang(), theme = getTheme();
-    resetState(); setLang(lang); setTheme(theme); render(); toast(t('toast.reset'));
+    resetState(); setLang(lang); setTheme(theme);
+    P.clearAllPhotos().then(() => { cachedPhotos = []; render(); }).catch(() => render());
+    toast(t('toast.reset'));
   },
 };
+
+/* ================= Sheet: Chụp ảnh minh chứng kiểu Locket ================= */
+function openProofSheet(habitId, targetCount) {
+  const h = findHabit(habitId); if (!h) return;
+  const c = colorsOf(h);
+  let dataUrl = '';
+  sheetMode();
+  const draw = () => {
+    openSheet(`
+      <div class="sheet-head">
+        <div><div class="eyebrow muted">${t('photo.title')}</div><div class="h3 mt-xs">${esc(h.name)}</div></div>
+        <button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button>
+      </div>
+      <div id="proof-box" class="locket-frame ${dataUrl ? 'has-img' : ''}">
+        ${dataUrl
+          ? `<img src="${dataUrl}" alt=""><div class="locket-cap"><div class="xs op8">${esc(h.name)} · ${fmtDate(today())}</div></div>`
+          : `<div class="center" style="padding:24px"><div class="b">${t('photo.tap')}</div><div class="xs muted mt-xs">${t('photo.tapSub')}</div></div>`}
+      </div>
+      <input id="proof-cam" type="file" accept="image/*" capture="environment" hidden>
+      ${dataUrl ? `
+        <div class="field"><input id="proof-cap" class="input" maxlength="80" placeholder="${esc(t('photo.capPh'))}"></div>
+        <div class="btn-row mt">
+          <button type="button" id="proof-retake" class="btn ghost">${t('photo.retake')}</button>
+          <button type="button" id="proof-confirm" class="btn">${t('photo.confirm')}</button>
+        </div>` : `
+        <button type="button" id="proof-take" class="btn mt">${t('photo.tap')}</button>`}
+      <button type="button" id="proof-skip" class="btn danger mt-s" style="color:var(--muted)">${t('photo.skip')}</button>
+    `, s => {
+      const cam = $('#proof-cam', s);
+      const pick = () => cam && cam.click();
+      $('#proof-box', s).addEventListener('click', pick);
+      $('#proof-take', s)?.addEventListener('click', pick);
+      $('#proof-retake', s)?.addEventListener('click', pick);
+      cam.addEventListener('change', async e => {
+        const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+        try { dataUrl = await P.cropSquareDataUrl(f, 640); draw(); }
+        catch { toast(t('photo.err')); }
+      });
+      $('#proof-confirm', s)?.addEventListener('click', async () => {
+        const caption = ($('#proof-cap', s)?.value || '').trim();
+        const now = today();
+        const photo = {
+          id: uid(), weekId: P.weekId(now), dayKey: dkey(now),
+          habitId: h.id, habitName: h.name, habitColor: c.bg,
+          caption, dataUrl, createdAt: Date.now(),
+        };
+        try { await P.savePhoto(photo); cachedPhotos.unshift(photo); } catch {}
+        setToday(h.id, targetCount);
+        closeSheet(); render();
+        toast(t('photo.saved'));
+      });
+      $('#proof-skip', s).addEventListener('click', () => {
+        setToday(h.id, targetCount);
+        closeSheet(); render();
+      });
+    });
+  };
+  draw();
+}
+
+/* ================= Sheet: Weekly Photo Recap (kiểu Locket + xóa sau mỗi tuần) ================= */
+function openRecap(wk, startIdx = 0) {
+  const curWk = P.weekId(today());
+  const isPast = wk < curWk;
+  const list = cachedPhotos.filter(p => p.weekId === wk);
+  let idx = Math.max(0, Math.min(startIdx, Math.max(0, list.length - 1)));
+  let mode = 'slide';
+  sheetMode();
+
+  const draw = () => {
+    const range = weekRangeText(wk);
+    if (!list.length) {
+      openSheet(`
+        <div class="sheet-head"><h2 class="h2">${t('photo.recapTitle')}</h2><button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button></div>
+        <div class="card white mt muted sm">${t('photo.empty')}</div>
+      `);
+      return;
+    }
+    const p = list[idx];
+    const body = mode === 'slide' ? `
+      <div class="locket-frame has-img">
+        <img src="${p.dataUrl}" alt="">
+        <div class="locket-cap">
+          <div class="b sm">${esc(p.habitName)}</div>
+          <div class="xs op8">${fmtShort(p.dayKey)}${p.caption ? ' · ' + esc(p.caption) : ''}</div>
+        </div>
+      </div>
+      <div class="row between mt">
+        <button type="button" id="rc-prev" class="btn ghost sm" ${idx === 0 ? 'disabled style="opacity:.4"' : ''}>${t('photo.prev')}</button>
+        <span class="xs muted b">${idx + 1} / ${list.length}</span>
+        <button type="button" id="rc-next" class="btn ghost sm" ${idx >= list.length - 1 ? 'disabled style="opacity:.4"' : ''}>${t('photo.next')}</button>
+      </div>` : `
+      <div class="locket-grid">${list.map((x, i) => `
+        <button type="button" class="locket-tile" data-rc-jump="${i}">
+          <img src="${x.dataUrl}" alt="">
+          <div class="locket-cap"><div class="xs b" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.habitName)}</div></div>
+        </button>`).join('')}</div>`;
+
+    openSheet(`
+      <div class="sheet-head">
+        <div><h2 class="h2">${t('photo.recapTitle')}</h2><div class="xs muted mt-xs">${t('photo.recapCount', { n: list.length, range })}</div></div>
+        <button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button>
+      </div>
+      <div class="seg mt" style="background:var(--pill-bg)">
+        <button type="button" id="rc-slide" class="${mode === 'slide' ? 'on' : ''}">${t('photo.viewSlide')}</button>
+        <button type="button" id="rc-grid" class="${mode === 'grid' ? 'on' : ''}">${t('photo.viewGrid')}</button>
+      </div>
+      ${body}
+      <button type="button" id="rc-collage" class="btn ghost mt" style="border:1.5px solid var(--line)">${t('photo.saveCollage')}</button>
+      <button type="button" id="rc-clear" class="btn mt-s" style="background:${isPast ? 'var(--violet)' : 'var(--coral)'};color:#fff">${isPast ? t('photo.clearPrev') : t('photo.clearCur')}</button>
+    `, s => {
+      $('#rc-slide', s).addEventListener('click', () => { mode = 'slide'; draw(); });
+      $('#rc-grid', s).addEventListener('click', () => { mode = 'grid'; draw(); });
+      $('#rc-prev', s)?.addEventListener('click', () => { if (idx > 0) { idx--; draw(); } });
+      $('#rc-next', s)?.addEventListener('click', () => { if (idx < list.length - 1) { idx++; draw(); } });
+      $$('[data-rc-jump]', s).forEach(b => b.addEventListener('click', () => { idx = parseInt(b.dataset.rcJump, 10); mode = 'slide'; draw(); }));
+      $('#rc-collage', s).addEventListener('click', async () => {
+        try {
+          const url = await P.buildWeeklyCollage(list, t('photo.recapCount', { n: list.length, range }));
+          const a = document.createElement('a');
+          a.href = url; a.download = `momentum-recap-${wk}.png`; document.body.appendChild(a); a.click(); a.remove();
+          toast(t('photo.collageSaved'));
+        } catch { toast(t('photo.err')); }
+      });
+      $('#rc-clear', s).addEventListener('click', async () => {
+        if (!confirm(t('photo.confirmClear', { n: list.length }))) return;
+        try { await P.deletePhotosByWeek(wk); } catch {}
+        cachedPhotos = cachedPhotos.filter(x => x.weekId !== wk);
+        closeSheet(); render();
+        toast(t('photo.cleared'));
+      });
+    });
+  };
+  draw();
+}
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
@@ -1208,10 +1385,11 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'ms-new') { e.preventDefault(); $('[data-act="ms-add"]')?.click(); }
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && dkey() !== lastDay) { lastDay = dkey(); render(); }
+  if (document.visibilityState === 'visible' && dkey() !== lastDay) { lastDay = dkey(); loadPhotos(); }
 });
 
 /* ================= Khởi động ================= */
 render();
+loadPhotos();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
