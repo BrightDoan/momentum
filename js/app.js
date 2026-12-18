@@ -590,7 +590,7 @@ function viewMe() {
       </div>
       ${bmi ? `<span class="tag light nowrap">BMI ${bmi.value}</span>` : ''}
     </div>
-    ${diag ? `<div class="sm op8 mt-s" style="line-height:1.45">${esc(diag.issues[0])}</div>` : `<div class="sm op8 mt-s">${t('ob.s2Sub')}</div>`}
+    ${diag ? `<div class="sm op8 mt-s" style="line-height:1.45">${esc(diag.issues[0])}</div>` : ''}
     <button class="btn sm mt" style="background:#fff;color:#151515" data-act="redo-diagnostic">${t('ob.redoBtn')}</button>
   </section>
 
@@ -1710,8 +1710,8 @@ function openPinLockScreen() {
     </div>
     <section class="card white mt-l center" style="padding:28px 20px">
       <div class="avatar" style="width:62px;height:62px;font-size:24px;margin:0 auto;background:${esc(u.color || '#6C4CF1')}">${esc((u.name || 'M')[0].toUpperCase())}</div>
-      <div class="h2 mt">${t('ob.lockTitle')}</div>
-      <div class="sm muted mt-xs">${t('ob.lockSub', { name: esc(u.name) })}</div>
+      <div class="h2 mt">${esc(u.name)}</div>
+      <div class="xs muted mt-xs">${t('ob.lockTitle')}</div>
       <div class="pin-dots" id="lock-dots"><i></i><i></i><i></i><i></i></div>
       <form id="lock-form" autocomplete="off">
         <input id="lock-pin" class="input center" style="font-size:24px;letter-spacing:10px;font-weight:800" type="password" inputmode="numeric" maxlength="4" autocomplete="one-time-code" autofocus>
@@ -1841,9 +1841,7 @@ function openOnboarding({ mode = 'new' } = {}) {
     // BƯỚC 1: TẠO TÀI KHOẢN & MÃ PIN
     if (step === 1) {
       bodyHtml = `
-        <div class="eyebrow muted mt">${t('ob.s1Eyebrow')}</div>
-        <h1 class="h1 mt-xs">${t('ob.s1Title')}</h1>
-        <div class="sm muted mt-s" style="line-height:1.5">${t('ob.s1Sub')}</div>
+        <h1 class="h1 mt" style="font-size:32px">${t('ob.s1Title')}</h1>
         <form id="ob-s1" class="card white mt" autocomplete="off">
           <div class="field" style="margin-top:0">
             <label for="ob-name">${t('ob.nameLabel')}</label>
@@ -1863,7 +1861,6 @@ function openOnboarding({ mode = 'new' } = {}) {
           </div>
           <button type="submit" class="btn mt-l">${t('ob.next')}</button>
         </form>
-        <div class="xs muted center mt">${t('ob.privacyNote')}</div>
         ${hasUsers() ? `<button type="button" id="ob-existing" class="btn ghost mt" style="border:1.5px solid var(--line)">${t('ob.existingLogin')}</button>` : ''}`;
     }
 
@@ -1879,9 +1876,7 @@ function openOnboarding({ mode = 'new' } = {}) {
         ['money_spend', 'ob.pMoney'],
       ];
       bodyHtml = `
-        <div class="eyebrow muted mt">${t('ob.s2Eyebrow')}</div>
-        <h1 class="h1 mt-xs" style="font-size:32px">${t('ob.s2Title')}</h1>
-        <div class="sm muted mt-s" style="line-height:1.5">${t('ob.s2Sub')}</div>
+        <h1 class="h1 mt" style="font-size:32px">${t('ob.s2Title')}</h1>
 
         <section class="card white mt">
           <div class="b">${t('ob.bioCard')}</div>
@@ -1969,9 +1964,7 @@ function openOnboarding({ mode = 'new' } = {}) {
     if (step === 3 && diag) {
       const domains = getDomains(lang);
       bodyHtml = `
-        <div class="eyebrow muted mt">${t('ob.s3Eyebrow')}</div>
-        <h1 class="h1 mt-xs" style="font-size:32px">${t('ob.s3Title')}</h1>
-        <div class="sm muted mt-s" style="line-height:1.5">${t('ob.s3Sub')}</div>
+        <h1 class="h1 mt" style="font-size:32px">${t('ob.s3Title')}</h1>
 
         <section class="card dark mt">
           <div class="row between start">
@@ -2043,9 +2036,7 @@ function openOnboarding({ mode = 'new' } = {}) {
       const rm = dom && dom.roadmaps.find(r => r.id === draft.selectedRoadmapId);
       const dc = CATS[draft.selectedDomainId] || CATS.health;
       bodyHtml = `
-        <div class="eyebrow muted mt">${t('ob.s4Eyebrow')}</div>
-        <h1 class="h1 mt-xs" style="font-size:32px">${t('ob.s4Title')}</h1>
-        <div class="sm muted mt-s" style="line-height:1.5">${t('ob.s4Sub')}</div>
+        <h1 class="h1 mt" style="font-size:32px">${t('ob.s4Title')}</h1>
 
         <section class="card mt" ${dc.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${dc.bg};color:${dc.fg}">
           <div class="row gap">
