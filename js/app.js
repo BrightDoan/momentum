@@ -440,10 +440,15 @@ function habitCard(h) {
     const dk = dkey(addDays(now, i - 6));
     return getCount(h.id, dk) >= (h.target || 1);
   });
+  const en = getLang() === 'en';
+  const swCheckTxt = en ? 'Check-in →' : 'Chụp ảnh →';
+  const swDetailTxt = h.kind === 'bad' ? '← SOS 90s' : (en ? '← Details' : '← Chi tiết');
+  const peekPhotoTxt = en ? 'Snap Photo' : 'Chụp ảnh';
+  const peekDetailTxt = en ? 'Details ↗' : 'Chi tiết ↗';
   return `<div class="swipe-wrap" data-swipe-id="${h.id}" data-swipe-bad="${h.kind === 'bad' ? '1' : '0'}">
     <div class="swipe-bg">
-      <span class="sw-l">${t('ui.swipeCheck')}</span>
-      <span class="sw-r">${h.kind === 'bad' ? '← SOS 90s' : t('ui.swipeDetail')}</span>
+      <span class="sw-l">${swCheckTxt}</span>
+      <span class="sw-r">${swDetailTxt}</span>
     </div>
     <article class="card swipe-fg ${isPeek ? 'is-open' : ''}" ${c.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${c.bg};color:${c.fg}">
       <div class="row between gap">
@@ -467,8 +472,8 @@ function habitCard(h) {
               <div class="peek-7d">${d7.map(ok => `<i class="${ok ? 'on' : ''}"></i>`).join('')}</div>
             </div>
             <div class="row gap-s">
-              ${!done ? `<button class="peek-btn ${isDarkText ? 'dark' : ''}" data-act="check" data-id="${h.id}">${t('ui.peekPhoto')}</button>` : ''}
-              <button class="peek-btn ${isDarkText ? 'dark' : ''}" data-act="open-habit" data-id="${h.id}">${t('ui.peekDetail')}</button>
+              ${!done ? `<button class="peek-btn ${isDarkText ? 'dark' : ''}" data-act="check" data-id="${h.id}">${peekPhotoTxt}</button>` : ''}
+              <button class="peek-btn ${isDarkText ? 'dark' : ''}" data-act="open-habit" data-id="${h.id}">${peekDetailTxt}</button>
             </div>
           </div>
         </div>
