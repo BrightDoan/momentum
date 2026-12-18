@@ -664,8 +664,10 @@ function openRoutine() {
         $('#rt-clock', s).textContent = fmtMMSS(secs); syncBtn();
       }));
       $('#rt-done', s).addEventListener('click', () => {
-        setToday(h.id, effectiveTarget(h, k));
-        idx++; running = false; secs = low ? 120 : 300; render(); draw();
+        running = false; stopTimer();
+        openProofSheet(h.id, effectiveTarget(h, k), () => {
+          idx++; secs = low ? 120 : 300; render(); draw();
+        });
       });
       $('#rt-skip', s).addEventListener('click', () => { idx++; running = false; secs = low ? 120 : 300; draw(); });
     });
@@ -1222,7 +1224,11 @@ const actions = {
     if (cnt + 1 >= tgt) return openProofSheet(h.id, tgt);
     setToday(h.id, cnt + 1); render();
   },
-  'set-today': el => { setToday(el.dataset.id, parseInt(el.dataset.v, 10)); refresh(); },
+  'set-today': el => {
+    const h = findHabit(el.dataset.id), k = dkey(), v = parseInt(el.dataset.v, 10), tgt = effectiveTarget(h, k);
+    if (getCount(h.id, k) < tgt && v >= tgt) return openProofSheet(h.id, v);
+    setToday(h.id, v); refresh();
+  },
   'archive-habit': el => { const h = findHabit(el.dataset.id); h.archived = true; save(); closeSheet(); render(); toast(t('toast.archived')); },
   'unarchive': el => { findHabit(el.dataset.id).archived = false; save(); archivedSheet(); render(); },
   'del-habit': el => {
@@ -1452,8 +1458,8 @@ function openUsersSheet() {
   });
 }
 
-/* ================= Sheet: Chụp ảnh minh chứng kiểu Locket ================= */
-function openProofSheet(habitId, targetCount) {
+/* ================= Sheet: Chụp ảnh minh chứng kiểu Locket (bắt buộc) ================= */
+function openProofSheet(habitId, targetCount, onComplete = null) {
   const h = findHabit(habitId); if (!h) return;
   const c = colorsOf(h);
   let dataUrl = '';
@@ -1476,8 +1482,8 @@ function openProofSheet(habitId, targetCount) {
           <button type="button" id="proof-retake" class="btn ghost">${t('photo.retake')}</button>
           <button type="button" id="proof-confirm" class="btn">${t('photo.confirm')}</button>
         </div>` : `
-        <button type="button" id="proof-take" class="btn mt">${t('photo.tap')}</button>`}
-      <button type="button" id="proof-skip" class="btn danger mt-s" style="color:var(--muted)">${t('photo.skip')}</button>
+        <button type="button" id="proof-take" class="btn mt">${t('photo.tap')}</button>
+        <div class="center xs muted mt-s">${t('photo.required')}</div>`}
     `, s => {
       const cam = $('#proof-cam', s);
       const pick = () => cam && cam.click();
@@ -1499,12 +1505,9 @@ function openProofSheet(habitId, targetCount) {
         };
         try { await P.savePhoto(photo); cachedPhotos.unshift(photo); } catch {}
         setToday(h.id, targetCount);
-        closeSheet(); render();
+        if (onComplete) onComplete();
+        else { closeSheet(); render(); }
         toast(t('photo.saved'));
-      });
-      $('#proof-skip', s).addEventListener('click', () => {
-        setToday(h.id, targetCount);
-        closeSheet(); render();
       });
     });
   };
