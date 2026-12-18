@@ -113,7 +113,7 @@ const STR = {
     'hdetail.totalGood': 'tổng lần hoàn thành', 'hdetail.totalBad': 'tổng lần giữ được',
     'hdetail.today': 'Hôm nay', 'hdetail.notSched': '(không có lịch)',
     'hdetail.unmark': 'Bỏ đánh dấu hôm nay', 'hdetail.markBad': 'Hôm nay tôi đã giữ được', 'hdetail.markGood': 'Đánh dấu hoàn thành',
-    'hdetail.fillTarget': 'Đủ {n}', 'hdetail.histTitle': 'Lịch sử · chạm vào ô để sửa ngày cũ', 'hdetail.byDow': 'Theo ngày trong tuần (8 tuần)',
+    'hdetail.fillTarget': 'Đủ {n}', 'hdetail.histTitle': 'Lịch sử 15 tuần gần nhất', 'hdetail.byDow': 'Theo ngày trong tuần (8 tuần)',
     'hdetail.goalsSec': 'Phục vụ mục tiêu', 'hdetail.edit': 'Sửa', 'hdetail.archive': 'Lưu trữ', 'hdetail.del': 'Xóa thói quen',
 
     'hform.new': 'Thói quen mới', 'hform.edit': 'Sửa thói quen', 'hform.kind': 'Loại thói quen',
@@ -366,7 +366,7 @@ const STR = {
     'hdetail.totalGood': 'total completions', 'hdetail.totalBad': 'total clean days',
     'hdetail.today': 'Today', 'hdetail.notSched': '(not scheduled)',
     'hdetail.unmark': 'Undo today', 'hdetail.markBad': 'Stayed clean today', 'hdetail.markGood': 'Mark as done',
-    'hdetail.fillTarget': 'Complete {n}', 'hdetail.histTitle': 'History · tap a square to edit past days', 'hdetail.byDow': 'By weekday (8 weeks)',
+    'hdetail.fillTarget': 'Complete {n}', 'hdetail.histTitle': 'History · last 15 weeks', 'hdetail.byDow': 'By weekday (8 weeks)',
     'hdetail.goalsSec': 'Supports goals', 'hdetail.edit': 'Edit', 'hdetail.archive': 'Archive', 'hdetail.del': 'Delete habit',
 
     'hform.new': 'New habit', 'hform.edit': 'Edit habit', 'hform.kind': 'Habit type',

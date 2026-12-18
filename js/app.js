@@ -864,7 +864,7 @@ function openHabit(id) {
       <div class="chips wrap">${MISS_KEYS.map(r => `<button class="chip ${curReason === r ? 'on' : ''}" data-act="miss-reason" data-id="${id}" data-v="${r}">${t(`miss.${r}`)}</button>`).join('')}</div>` : ''}
 
     <div class="section-title">${t('hdetail.histTitle')}</div>
-    <section class="card" ${c.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${c.bg};color:${c.fg}">${heatmap(h, true)}</section>
+    <section class="card" ${c.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${c.bg};color:${c.fg}">${heatmap(h, false)}</section>
 
     <div class="section-title">${t('hdetail.byDow')}</div>
     <section class="card white"><div class="bars" style="height:100px">${WEEK_ORDER.map(d => { const x = wd[d], r = x.s ? x.c / x.s : null;
@@ -1216,10 +1216,6 @@ const actions = {
     setToday(h.id, cnt + 1); render();
   },
   'set-today': el => { setToday(el.dataset.id, parseInt(el.dataset.v, 10)); refresh(); },
-  'toggle-day': el => {
-    const h = findHabit(el.dataset.id), k = el.dataset.k, tgt = h.target || 1;
-    setCount(h.id, k, getCount(h.id, k) >= tgt ? 0 : tgt); refresh();
-  },
   'archive-habit': el => { const h = findHabit(el.dataset.id); h.archived = true; save(); closeSheet(); render(); toast(t('toast.archived')); },
   'unarchive': el => { findHabit(el.dataset.id).archived = false; save(); archivedSheet(); render(); },
   'del-habit': el => {
