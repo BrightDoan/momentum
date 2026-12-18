@@ -59,7 +59,7 @@ export function daysText(days) {
 
 const STR = {
   vi: {
-    'nav.today': 'Hôm nay', 'nav.dash': 'Dashboard', 'nav.goals': 'Mục tiêu', 'nav.insight': 'Insight', 'nav.me': 'Cá nhân',
+    'nav.today': 'Hôm nay', 'nav.dash': 'Tổng quan', 'nav.goals': 'Mục tiêu', 'nav.insight': 'Insight', 'nav.me': 'Cá nhân',
     'greet.morning': 'Chào buổi sáng', 'greet.noon': 'Chào buổi trưa', 'greet.afternoon': 'Chào buổi chiều', 'greet.evening': 'Chào buổi tối',
     'greet.you': 'bạn',
     'today.h1': 'Hôm nay<br>của bạn', 'today.done': 'hoàn thành', 'today.addHabit': 'Thêm thói quen',

@@ -531,7 +531,7 @@ function habitCard(h) {
         <div class="reveal-inner">
           <div class="peek-bar">
             <div>
-              ${h.minVersion ? `<div class="xs b op8">${t('energy.minPrefix')}${esc(h.minVersion)}</div>` : ''}
+              ${!low && h.minVersion ? `<div class="xs b op8">${t('energy.minPrefix')}${esc(h.minVersion)}</div>` : ''}
               <div class="peek-7d">${d7.map(ok => `<i class="${ok ? 'on' : ''}"></i>`).join('')}</div>
             </div>
             <div class="peek-actions">
@@ -629,10 +629,10 @@ function viewDash() {
     <div class="b">${t('radar.title')}</div>
     <div class="xs muted mt-xs">${t('radar.sub')}</div>
     ${radarSVG(curP, prevP)}
-    <div class="row between xs b mt-s">
+    ${Math.max(...Object.values(curP)) > 0 ? `<div class="row between xs b mt-s">
       <span>${t('radar.strong', { cat: catLabel(sortedP[0]) })}</span>
       <span class="muted">${t('radar.weak', { cat: catLabel(sortedP[sortedP.length - 1]) })}</span>
-    </div>
+    </div>` : `<div class="center xs muted mt-s">${t('dash.noData')}</div>`}
   </section>
 
   <section class="card white mt">
@@ -694,7 +694,7 @@ function viewGoals() {
   const active = state.goals.filter(g => !g.doneAt);
   const done = state.goals.filter(g => g.doneAt);
   return `
-  <header class="top"><div class="top-title">${t('goals.title')}</div><button class="icon-btn solid" data-act="add-goal" aria-label="${esc(t('gform.new'))}">+</button></header>
+  <header class="top"><div class="top-title">${t('goals.title')}</div><button class="icon-btn" data-act="add-goal" aria-label="${esc(t('gform.new'))}">+</button></header>
   <h1 class="h1 mt">${t('goals.h1')}</h1>
   <button class="btn ghost mt" style="border:1.5px solid var(--line)" data-act="open-roadmaps">${t('rm.btn')}</button>
   ${active.length ? `<div class="mt" style="display:flex;flex-direction:column;gap:12px">${active.map(goalCard).join('')}</div>
@@ -746,7 +746,7 @@ function viewInsight() {
   const dayLabel = `${now.getDate()}/${now.getMonth() + 1}`;
   return `
   <header class="top"><div class="top-title">${t('insight.title')}</div><span class="xs muted">${t('insight.offline')}</span></header>
-  <div class="h2 mt" style="font-size:34px">${t('insight.h2')}</div>
+  <h1 class="h2 mt" style="font-size:34px">${t('insight.h2')}</h1>
   ${rep ? `<button class="btn mt" data-act="open-review">${t('rev.btn')}</button>
     <section class="card dark mt">
       <div class="row between"><span class="eyebrow">${t('insight.weekRep')}</span><span class="tag light">${t('insight.checkinsTag', { n: rep.checkins })}</span></div>
@@ -2444,6 +2444,7 @@ function openOnboarding({ mode = 'new' } = {}) {
           <div class="field">
             <label>${t('ob.themeSetupLabel')}</label>
             <div class="seg" style="background:var(--pill-bg)" id="ob-theme-seg">
+              <button type="button" data-th="auto" class="${draft.theme === 'auto' ? 'on' : ''}">${t('me.themeAuto')}</button>
               <button type="button" data-th="light" class="${draft.theme === 'light' ? 'on' : ''}">${t('me.themeLight')}</button>
               <button type="button" data-th="dark" class="${draft.theme === 'dark' ? 'on' : ''}">${t('me.themeDark')}</button>
             </div>
@@ -2568,7 +2569,7 @@ function openOnboarding({ mode = 'new' } = {}) {
       $('#ob-theme-seg', root).addEventListener('click', e => {
         const b = e.target.closest('button[data-th]'); if (!b) return;
         draft.theme = b.dataset.th;
-        document.documentElement.dataset.theme = draft.theme;
+        document.documentElement.dataset.theme = draft.theme === 'auto' ? (sysDarkMQ && sysDarkMQ.matches ? 'dark' : 'light') : draft.theme;
         $$('#ob-theme-seg button', root).forEach(x => x.classList.toggle('on', x === b));
       });
       $$('[data-ob-hen]', root).forEach(cb => cb.addEventListener('change', () => {
