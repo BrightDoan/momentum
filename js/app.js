@@ -1,4 +1,4 @@
-import { state, save, replaceState, resetState, CATS, BAD, dkey, parseKey, addDays, today, uid, getCount, setCount, freezeDay, setMissReason } from './store.js';
+import { state, save, replaceState, resetState, CATS, BAD, AVATAR_COLORS, dkey, parseKey, addDays, today, uid, getCount, setCount, freezeDay, setMissReason, getUsers, getActiveUser, getActiveUserId, switchUser, createUser, deleteUser, updateActiveUserMeta, getUserHabitCount } from './store.js';
 import * as A from './analytics.js';
 import * as P from './photos.js';
 import { pickQuote } from './quotes.js';
@@ -27,7 +27,7 @@ let activeTimer = null;
 let cachedPhotos = [];
 
 async function loadPhotos() {
-  try { cachedPhotos = await P.getAllPhotos(); } catch { cachedPhotos = []; }
+  try { cachedPhotos = await P.getAllPhotos(getActiveUserId()); } catch { cachedPhotos = []; }
   render();
 }
 function weekRangeText(wk) {
@@ -172,10 +172,10 @@ function viewToday() {
 
   return `
   <header class="top">
-    <div class="row gap">
-      <div class="avatar">${esc((state.profile.name || 'M')[0].toUpperCase())}</div>
-      <div><div class="b">${greet}, ${esc(name)}</div><div class="muted xs">${fmtDate(now)}</div></div>
-    </div>
+    <button class="row gap" style="text-align:left" data-act="open-users" aria-label="${esc(t('user.title'))}">
+      <div class="avatar" style="background:${esc(getActiveUser().color || '#6C4CF1')}">${esc((state.profile.name || getActiveUser().name || 'M')[0].toUpperCase())}</div>
+      <div><div class="b">${greet}, ${esc(name)}</div><div class="muted xs">${fmtDate(now)}${getUsers().length > 1 ? ` · ${getUsers().length} users` : ''}</div></div>
+    </button>
     <div class="row gap-s">
       <button class="icon-btn xs" data-act="toggle-lang" aria-label="Switch language">${lang === 'en' ? 'VI' : 'EN'}</button>
       <button class="icon-btn" data-act="add-habit" aria-label="${esc(t('today.addHabit'))}">+</button>
@@ -534,6 +534,8 @@ function viewMe() {
   <section class="card white mt">
     <div class="field" style="margin-top:0"><label for="name-input">${t('me.nameLabel')}</label>
       <input id="name-input" class="input" maxlength="30" placeholder="${esc(t('me.namePh'))}" value="${esc(state.profile.name)}"></div>
+    <div class="field"><label for="pin-input">${t('user.pinLabel')}</label>
+      <input id="pin-input" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="${esc(t('user.pinPh'))}" value="${esc(getActiveUser().pin || '')}"></div>
     <div class="field"><label>${t('me.themeLabel')}</label>
       <div class="seg" style="background:var(--pill-bg)">
         <button type="button" data-act="set-theme" data-v="light" class="${theme === 'light' ? 'on' : ''}">${t('me.themeLight')}</button>
@@ -554,6 +556,7 @@ function viewMe() {
 
   <div class="section-title">${t('me.dataSec')}</div>
   <section class="card white">
+    <button class="check-row" style="padding-left:0" data-act="open-users"><span class="grow b">${t('user.row', { n: getUsers().length })}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-recap" data-wk="${P.weekId(today())}"><span class="grow b">${t('photo.recapTitle')} (${cachedPhotos.filter(p => p.weekId === P.weekId(today())).length})</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-challenges"><span class="grow b">${t('chal.btn')}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-journals"><span class="grow b">${t('me.journalHistory', { n: jCount })}</span>›</button>
@@ -1173,6 +1176,33 @@ const actions = {
     else { delete state.journals[k]; save(); render(); toast(t('toast.journalCleared')); }
   },
   'open-journals': () => openJournals(),
+  'open-users': () => openUsersSheet(),
+  'switch-user': el => {
+    const target = getUsers().find(u => u.id === el.dataset.id);
+    if (!target || target.id === getActiveUserId()) return;
+    if (target.pin) {
+      const entered = prompt(t('user.enterPin', { name: target.name }));
+      if (entered === null) return;
+      if (entered.trim() !== target.pin) return toast(t('user.wrongPin'));
+    }
+    switchUser(target.id);
+    dashHabit = null; todayTag = '';
+    closeSheet();
+    loadPhotos();
+    toast(t('user.switched', { name: target.name }));
+  },
+  'del-user': el => {
+    const target = getUsers().find(u => u.id === el.dataset.id);
+    if (!target || getUsers().length <= 1) return;
+    if (!confirm(t('user.confirmDel', { name: target.name }))) return;
+    const delId = target.id;
+    deleteUser(delId);
+    P.clearAllPhotos(delId).catch(() => {});
+    dashHabit = null; todayTag = '';
+    openUsersSheet();
+    loadPhotos();
+    toast(t('user.deleted', { name: target.name }));
+  },
   'open-recap': el => openRecap(el.dataset.wk || P.weekId(today()), parseInt(el.dataset.idx || '0', 10)),
   'filter-tag': el => { todayTag = el.dataset.v || ''; render(); },
   'add-habit': () => habitForm(null),
@@ -1233,10 +1263,69 @@ const actions = {
     if (!confirm(t('confirm.reset'))) return;
     const lang = getLang(), theme = getTheme();
     resetState(); setLang(lang); setTheme(theme);
-    P.clearAllPhotos().then(() => { cachedPhotos = []; render(); }).catch(() => render());
+    P.clearAllPhotos(getActiveUserId()).then(() => { cachedPhotos = []; render(); }).catch(() => render());
     toast(t('toast.reset'));
   },
 };
+
+/* ================= Sheet: Quản lý nhiều người dùng độc lập (v2.2) ================= */
+function openUsersSheet() {
+  const users = getUsers();
+  const curId = getActiveUserId();
+  sheetMode();
+  openSheet(`
+    <div class="sheet-head"><h2 class="h2">${t('user.title')}</h2><button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button></div>
+    <div class="sm muted mt-s">${t('user.sub')}</div>
+    <div class="mt">
+      ${users.map(u => {
+        const active = u.id === curId;
+        const cnt = getUserHabitCount(u.id);
+        return `<div class="check-row" style="${active ? 'border:2px solid var(--ink)' : ''}">
+          <button type="button" class="row gap grow" style="text-align:left" data-act="switch-user" data-id="${u.id}">
+            <div class="avatar" style="width:38px;height:38px;font-size:15px;background:${esc(u.color || '#6C4CF1')}">${esc((u.name || 'U')[0].toUpperCase())}</div>
+            <div class="grow">
+              <div class="b sm">${esc(u.name)} ${u.pin ? `<span class="tag" style="font-size:10px;padding:2px 6px;margin-left:4px">${t('user.pinTag')}</span>` : ''}</div>
+              <div class="xs muted">${t('user.habitsCount', { n: cnt })}</div>
+            </div>
+          </button>
+          ${active ? `<span class="tag" style="background:var(--ink);color:var(--bg)">${t('user.active')}</span>`
+            : `<button type="button" class="xs b" style="color:var(--coral);padding:6px 8px" data-act="del-user" data-id="${u.id}">${t('user.delBtn')}</button>`}
+        </div>`;
+      }).join('')}
+    </div>
+    <div class="section-title">${t('user.addSec')}</div>
+    <form id="uf" class="card white" autocomplete="off">
+      <div class="field" style="margin-top:0"><label for="uf-name">${t('me.nameLabel')}</label>
+        <input id="uf-name" class="input" name="name" required maxlength="30" placeholder="${esc(t('user.namePh'))}"></div>
+      <div class="field"><label>${t('user.color')}</label>
+        <div class="row gap-s" data-group="ucolor">${AVATAR_COLORS.map((col, i) => `<button type="button" data-v="${col}" class="${i === 0 ? 'on' : ''}" style="width:34px;height:34px;border-radius:50%;background:${col};border:3px solid ${i === 0 ? 'var(--ink)' : 'transparent'}"></button>`).join('')}</div></div>
+      <div class="field"><label for="uf-pin">${t('user.pinLabel')}</label>
+        <input id="uf-pin" class="input" name="pin" type="password" inputmode="numeric" maxlength="4" placeholder="${esc(t('user.pinPh'))}"></div>
+      <button class="btn mt" type="submit">${t('user.addBtn')}</button>
+    </form>
+  `, s => {
+    const colorRow = $('[data-group="ucolor"]', s);
+    colorRow.addEventListener('click', e => {
+      const b = e.target.closest('button[data-v]'); if (!b) return;
+      $$('button[data-v]', colorRow).forEach(x => {
+        x.classList.toggle('on', x === b);
+        x.style.borderColor = x === b ? 'var(--ink)' : 'transparent';
+      });
+    });
+    $('#uf', s).addEventListener('submit', e => {
+      e.preventDefault();
+      const f = e.target;
+      const name = f.name.value.trim(); if (!name) return;
+      const col = choice(s, 'ucolor') || AVATAR_COLORS[0];
+      const pin = f.pin.value.replace(/\D/g, '').slice(0, 4);
+      const u = createUser(name, col, pin);
+      dashHabit = null; todayTag = '';
+      closeSheet();
+      loadPhotos();
+      toast(t('user.created', { name: u.name }));
+    });
+  });
+}
 
 /* ================= Sheet: Chụp ảnh minh chứng kiểu Locket ================= */
 function openProofSheet(habitId, targetCount) {
@@ -1279,7 +1368,7 @@ function openProofSheet(habitId, targetCount) {
         const caption = ($('#proof-cap', s)?.value || '').trim();
         const now = today();
         const photo = {
-          id: uid(), weekId: P.weekId(now), dayKey: dkey(now),
+          id: uid(), userId: getActiveUserId(), weekId: P.weekId(now), dayKey: dkey(now),
           habitId: h.id, habitName: h.name, habitColor: c.bg,
           caption, dataUrl, createdAt: Date.now(),
         };
@@ -1363,7 +1452,7 @@ function openRecap(wk, startIdx = 0) {
       });
       $('#rc-clear', s).addEventListener('click', async () => {
         if (!confirm(t('photo.confirmClear', { n: list.length }))) return;
-        try { await P.deletePhotosByWeek(wk); } catch {}
+        try { await P.deletePhotosByWeek(wk, getActiveUserId()); } catch {}
         cachedPhotos = cachedPhotos.filter(x => x.weekId !== wk);
         closeSheet(); render();
         toast(t('photo.cleared'));
@@ -1378,7 +1467,17 @@ document.addEventListener('click', e => {
   const fn = actions[el.dataset.act]; if (fn) { e.preventDefault(); fn(el, e); }
 });
 document.addEventListener('change', e => {
-  if (e.target.id === 'name-input') { state.profile.name = e.target.value.trim(); save(); toast(t('toast.nameSaved')); }
+  if (e.target.id === 'name-input') {
+    const nm = e.target.value.trim();
+    state.profile.name = nm;
+    if (nm) updateActiveUserMeta({ name: nm });
+    save(); toast(t('toast.nameSaved'));
+  } else if (e.target.id === 'pin-input') {
+    const pin = e.target.value.replace(/\D/g, '').slice(0, 4);
+    e.target.value = pin;
+    updateActiveUserMeta({ pin });
+    toast(t(pin ? 'user.pinSaved' : 'user.pinRemoved'));
+  }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSheet();

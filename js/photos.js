@@ -1,4 +1,4 @@
-// Lưu ảnh minh chứng (vuông 1:1 nén JPEG) bằng IndexedDB để chạy offline nhẹ, không giới hạn 5MB như localStorage.
+// Lưu ảnh minh chứng (vuông 1:1 nén JPEG) bằng IndexedDB, tách biệt hoàn toàn theo từng userId (v2.2).
 import { pad, addDays, today } from './store.js';
 
 const DB_NAME = 'momentum_photos_v1';
@@ -19,9 +19,11 @@ function openDB() {
   });
 }
 
+const belongsTo = (p, userId) => (p.userId || 'u_default') === (userId || 'u_default');
+
 // Trả về ngày Thứ 2 đầu tuần (YYYY-MM-DD) làm mã tuần.
 export function weekId(d = today()) {
-  const offset = (d.getDay() + 6) % 7; // T2 = 0 .. CN = 6
+  const offset = (d.getDay() + 6) % 7;
   const mon = addDays(d, -offset);
   return `${mon.getFullYear()}-${pad(mon.getMonth() + 1)}-${pad(mon.getDate())}`;
 }
@@ -36,17 +38,17 @@ export async function savePhoto(photo) {
   });
 }
 
-export async function getAllPhotos() {
+export async function getAllPhotos(userId = 'u_default') {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readonly');
     const req = tx.objectStore(STORE).getAll();
-    req.onsuccess = () => resolve((req.result || []).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
+    req.onsuccess = () => resolve((req.result || []).filter(p => belongsTo(p, userId)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)));
     req.onerror = () => reject(req.error);
   });
 }
 
-export async function deletePhotosByWeek(wk) {
+export async function deletePhotosByWeek(wk, userId = 'u_default') {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
@@ -55,18 +57,29 @@ export async function deletePhotosByWeek(wk) {
     const req = idx.openCursor(IDBKeyRange.only(wk));
     req.onsuccess = () => {
       const cur = req.result;
-      if (cur) { cur.delete(); cur.continue(); }
+      if (cur) {
+        if (belongsTo(cur.value, userId)) cur.delete();
+        cur.continue();
+      }
     };
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
 }
 
-export async function clearAllPhotos() {
+export async function clearAllPhotos(userId = 'u_default') {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).clear();
+    const store = tx.objectStore(STORE);
+    const req = store.openCursor();
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (cur) {
+        if (belongsTo(cur.value, userId)) cur.delete();
+        cur.continue();
+      }
+    };
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });

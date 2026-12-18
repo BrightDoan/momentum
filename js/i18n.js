@@ -107,7 +107,7 @@ const STR = {
     'me.installSec': 'Cài lên iPhone',
     'me.installSteps': '1. Mở app bằng <b>Safari</b><br>2. Bấm nút <b>Chia sẻ</b><br>3. Chọn <b>“Thêm vào MH chính”</b><br>4. Mở app từ biểu tượng Momentum. Chạy được cả khi không có mạng.',
     'me.installNote': 'Nên sao lưu mỗi tuần. Nếu xóa app hoặc xóa dữ liệu Safari, dữ liệu sẽ mất.',
-    'me.footer': 'Momentum v2.1 · Dữ liệu không rời khỏi điện thoại của bạn',
+    'me.footer': 'Momentum v2.2 · Dữ liệu không rời khỏi điện thoại của bạn',
 
     'hdetail.cur': 'ngày liên tiếp', 'hdetail.best': 'chuỗi dài nhất', 'hdetail.d30': '30 ngày',
     'hdetail.totalGood': 'tổng lần hoàn thành', 'hdetail.totalBad': 'tổng lần giữ được',
@@ -296,6 +296,20 @@ const STR = {
     'photo.confirmClear': 'Xóa toàn bộ {n} ảnh của tuần này? (Bạn có thể tải ảnh ghép trước khi xóa.)',
     'photo.cleared': 'Đã dọn sạch ảnh tuần — sẵn sàng cho chu kỳ mới!',
     'photo.empty': 'Chưa có ảnh minh chứng nào trong tuần này. Hãy check-in một thói quen để chụp tấm đầu tiên.',
+
+    // v2.2: Multi-User Profiles
+    'user.title': 'Người dùng độc lập',
+    'user.sub': 'Mỗi người dùng có kho thói quen, mục tiêu, nhật ký và ảnh Locket hoàn toàn tách biệt.',
+    'user.row': 'Chuyển / Thêm người dùng ({n})',
+    'user.active': 'Đang dùng', 'user.habitsCount': '{n} thói quen', 'user.pinTag': 'PIN',
+    'user.addSec': 'Thêm người dùng mới', 'user.namePh': 'VD: Lan, Nam…',
+    'user.color': 'Màu đại diện', 'user.pinLabel': 'Mã PIN 4 số (tùy chọn)', 'user.pinPh': 'Để trống nếu không khóa',
+    'user.addBtn': '+ Tạo hồ sơ mới', 'user.delBtn': 'Xóa',
+    'user.switched': 'Đã chuyển sang {name}', 'user.created': 'Đã tạo hồ sơ “{name}”',
+    'user.deleted': 'Đã xóa hồ sơ “{name}”',
+    'user.confirmDel': 'Xóa vĩnh viễn hồ sơ “{name}” cùng toàn bộ dữ liệu và ảnh?',
+    'user.enterPin': 'Nhập mã PIN 4 số của {name}:', 'user.wrongPin': 'Mã PIN không đúng',
+    'user.pinSaved': 'Đã cập nhật mã PIN', 'user.pinRemoved': 'Đã tắt mã PIN',
   },
   en: {
     'nav.today': 'Today', 'nav.dash': 'Dashboard', 'nav.goals': 'Goals', 'nav.insight': 'Insights', 'nav.me': 'Profile',
@@ -346,7 +360,7 @@ const STR = {
     'me.installSec': 'Install on iPhone',
     'me.installSteps': '1. Open this app in <b>Safari</b><br>2. Tap the <b>Share</b> button<br>3. Choose <b>“Add to Home Screen”</b><br>4. Launch Momentum from your Home Screen. Works offline.',
     'me.installNote': 'Back up weekly. Deleting the app or clearing Safari data will erase local storage.',
-    'me.footer': 'Momentum v2.1 · Your data never leaves your phone',
+    'me.footer': 'Momentum v2.2 · Your data never leaves your phone',
 
     'hdetail.cur': 'current streak', 'hdetail.best': 'best streak', 'hdetail.d30': '30-day rate',
     'hdetail.totalGood': 'total completions', 'hdetail.totalBad': 'total clean days',
@@ -535,6 +549,20 @@ const STR = {
     'photo.confirmClear': 'Delete all {n} photos from this week? (You can save the collage first.)',
     'photo.cleared': 'Weekly photos cleared — ready for a fresh cycle!',
     'photo.empty': 'No proof photos yet this week. Check in a habit to capture your first one.',
+
+    // v2.2: Multi-User Profiles
+    'user.title': 'Independent profiles',
+    'user.sub': 'Each user has completely separate habits, goals, journals, and Locket photos.',
+    'user.row': 'Switch / Add user ({n})',
+    'user.active': 'Active', 'user.habitsCount': '{n} habits', 'user.pinTag': 'PIN',
+    'user.addSec': 'Add new user', 'user.namePh': 'e.g. Sarah, Alex…',
+    'user.color': 'Avatar color', 'user.pinLabel': '4-digit PIN (optional)', 'user.pinPh': 'Leave blank for no lock',
+    'user.addBtn': '+ Create profile', 'user.delBtn': 'Delete',
+    'user.switched': 'Switched to {name}', 'user.created': 'Created profile “{name}”',
+    'user.deleted': 'Deleted profile “{name}”',
+    'user.confirmDel': 'Permanently delete “{name}” and all their data & photos?',
+    'user.enterPin': 'Enter 4-digit PIN for {name}:', 'user.wrongPin': 'Incorrect PIN',
+    'user.pinSaved': 'PIN updated', 'user.pinRemoved': 'PIN removed',
   },
 };
 
