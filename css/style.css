@@ -3,6 +3,8 @@
   --pill-bg: #F4F1E8; --dark-card: #151515; --dark-card-fg: #ffffff;
   --bar-empty: #e5e1d6; --grabber: #cfc9bb;
   --violet: #6C4CF1; --yellow: #FFC93C; --lime: #C5DC6E; --coral: #E0524A; --accent-txt: #6C4CF1;
+  --card-shadow: 0 4px 16px -6px rgba(21, 21, 21, .09), 0 1px 3px rgba(21, 21, 21, .04);
+  --stack-shadow: 0 -10px 22px -10px rgba(21, 21, 21, .22), 0 4px 14px -6px rgba(21, 21, 21, .08);
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
 }
 [data-theme="dark"] {
@@ -10,6 +12,8 @@
   --bg: #111113; --surface: #1E1E22; --ink: #F4F1E8; --muted: #9E9B93; --line: #2E2E34;
   --pill-bg: #2A2A30; --dark-card: #24242A; --dark-card-fg: #F4F1E8;
   --bar-empty: #2E2E34; --grabber: #4A4A52; --accent-txt: #B6A4FF;
+  --card-shadow: 0 8px 22px -8px rgba(0, 0, 0, .48), 0 1px 2px rgba(0, 0, 0, .28);
+  --stack-shadow: 0 -12px 24px -10px rgba(0, 0, 0, .55), 0 8px 20px -8px rgba(0, 0, 0, .42);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--ink);
@@ -206,7 +210,7 @@ textarea.input { min-height: 84px; resize: vertical; line-height: 1.45; }
 .ob-habit-item { padding: 12px 0; border-top: 1px solid var(--line); }
 .ob-habit-item:first-child { border-top: 0; padding-top: 2px; }
 .lazy-bar { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-.energy-inline { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 18px; background: var(--surface); }
+.energy-inline { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 18px; background: var(--surface); box-shadow: var(--card-shadow); }
 .energy-inline .seg { flex: 1; padding: 3px; }
 .energy-inline .seg button { padding: 6px 4px; font-size: 12px; }
 
@@ -215,7 +219,8 @@ textarea.input { min-height: 84px; resize: vertical; line-height: 1.45; }
 
 button { transition: transform .18s var(--spring), background .2s ease, opacity .18s ease; }
 button:active { transform: scale(.94); }
-.card { transition: transform .24s var(--ease-out), box-shadow .24s ease; }
+.card { box-shadow: var(--card-shadow); transition: transform .24s var(--ease-out), box-shadow .24s ease; }
+.why, .sys-banner { box-shadow: var(--card-shadow); }
 #nav button { transition: transform .28s var(--spring), background .2s ease, color .2s ease; }
 #nav button.act { transform: translateY(-3px) scale(1.08); }
 .chk { transition: background .22s ease, transform .28s var(--spring); }
@@ -244,9 +249,9 @@ button:active { transform: scale(.94); }
 .anim-in > *:nth-child(n+7) { animation-delay: 175ms; }
 
 /* Swipeable habit cards */
-.swipe-wrap { position: relative; border-radius: 28px; overflow: hidden; }
-.stack > .swipe-wrap { margin-top: -22px; box-shadow: 0 -8px 18px -12px rgba(0,0,0,.35); }
-.stack > .swipe-wrap:first-child { margin-top: 0; box-shadow: none; }
+.swipe-wrap { position: relative; border-radius: 28px; overflow: hidden; box-shadow: var(--card-shadow); }
+.stack > .swipe-wrap { margin-top: -22px; box-shadow: var(--stack-shadow); }
+.stack > .swipe-wrap:first-child { margin-top: 0; box-shadow: var(--card-shadow); }
 .stack > .swipe-wrap .card { margin-top: 0; box-shadow: none; padding-bottom: 40px; touch-action: pan-y; will-change: transform; }
 .stack > .swipe-wrap:last-child .card { padding-bottom: 18px; }
 .swipe-bg { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; padding: 0 22px;
