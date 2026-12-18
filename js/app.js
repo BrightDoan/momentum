@@ -645,7 +645,7 @@ function viewDash() {
   <div class="section-title">${t('dash.history')}</div>
   <div class="chips">${hs.map(h => `<button class="chip ${h.id === dashHabit ? 'on' : ''}" data-act="dash-habit" data-id="${h.id}">${esc(h.name)}</button>`).join('')}</div>
   <section class="card mt-s" ${sc.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${sc.bg};color:${sc.fg}">
-    <div class="row between"><div><div class="b">${esc(sel.name)}</div><div class="xs op8">${t('dash.weeks15', { freq: daysText(sel.days) })}</div></div>
+    <div class="row between"><div><div class="b">${esc(sel.name)}</div><div class="xs op8">${t('dash.weeks15', { freq: sel.weeklyTarget > 0 ? (getLang() === 'en' ? `${sel.weeklyTarget}x / week` : `${sel.weeklyTarget} lần / tuần`) : daysText(sel.days) })}</div></div>
       <button class="arrow" data-act="open-habit" data-id="${sel.id}" aria-label="Details">↗</button></div>
     ${heatmap(sel, false)}
     <div class="row between xs op8 mt-s"><span>${A.currentStreak(sel)} ${t('dash.days')}</span><span>${t('dash.d30', { v: pct(A.habitRate(sel, 30)) })}</span><span>${t('dash.total', { n: A.totalDone(sel) })}</span></div>
@@ -2751,6 +2751,11 @@ window.addEventListener('beforeinstallprompt', e => {
 onStorageError(() => { render(); });
 
 /* ================= Khởi động ================= */
+const applyHashShortcut = () => {
+  const h = (location.hash || '').replace('#', '');
+  if (['today', 'dash', 'goals', 'insight', 'me'].includes(h)) tab = h;
+  else if (h === 'add-habit') setTimeout(() => habitForm(null), 120);
+};
 syncChrome();
 if (needsOnboarding()) {
   openOnboarding({ mode: 'new' });
@@ -2758,6 +2763,7 @@ if (needsOnboarding()) {
   openPinLockScreen();
 } else {
   sessionUnlocked = true;
+  applyHashShortcut();
   render();
   loadPhotos();
 }

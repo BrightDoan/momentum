@@ -294,6 +294,7 @@ export function validateAndMigrateBackup(raw) {
       theme: ['light', 'dark', 'auto'].includes(profRaw.theme) ? profRaw.theme : 'auto',
       onboardingDone: true,
       bio: isObj(profRaw.bio) ? profRaw.bio : null,
+      lastBackupAt: isDateKey(profRaw.lastBackupAt) ? profRaw.lastBackupAt : undefined,
     },
     habits,
     goals,

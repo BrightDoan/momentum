@@ -61,12 +61,31 @@ export function streakFrom(h, d) {
   return n;
 }
 
+function weeklyStreak(h) {
+  const now = today(), start = createdDate(h);
+  const off = (now.getDay() + 6) % 7;
+  let mon = addDays(now, -off);
+  let total = 0;
+  // Tuần hiện tại: cộng số buổi đã làm (không phạt nếu chưa hết tuần)
+  const cur = weeklyProgress(h, now);
+  if (cur) total += cur.done;
+  mon = addDays(mon, -7);
+  for (let guard = 0; addDays(mon, 6) >= start && guard < 400; guard++, mon = addDays(mon, -7)) {
+    const wp = weeklyProgress(h, mon);
+    if (wp && wp.met) total += wp.done;
+    else break;
+  }
+  return total;
+}
+
 export function currentStreak(h) {
+  if (h.weeklyTarget > 0) return weeklyStreak(h);
   const now = today();
   return streakFrom(h, isScheduled(h, now) && !isDoneOrFrozen(h, now) ? addDays(now, -1) : now);
 }
 
 export function longestStreak(h) {
+  if (h.weeklyTarget > 0) return Math.max(weeklyStreak(h), totalDone(h) > 0 ? Math.min(totalDone(h), weeklyStreak(h)) : 0);
   let best = 0, cur = 0; const now = today();
   for (let d = createdDate(h), g = 0; d <= now && g < 3000; d = addDays(d, 1), g++) {
     if (!isScheduled(h, d)) continue;
@@ -77,6 +96,7 @@ export function longestStreak(h) {
 }
 
 export function brokeYesterday(h) {
+  if (h.weeklyTarget > 0) return false;
   const y = addDays(today(), -1);
   return isScheduled(h, y) && !isDoneOrFrozen(h, y) && streakFrom(h, addDays(y, -1)) >= 3;
 }
@@ -92,9 +112,23 @@ export function freezesAvailable() {
 /* ---------- Tỷ lệ hoàn thành ---------- */
 function windowStats(hs, n, end) {
   let s = 0, c = 0; const now = today();
-  for (let i = end; i < end + n; i++) {
-    const d = addDays(now, -i);
-    for (const h of hs) {
+  for (const h of hs) {
+    if (h.weeklyTarget > 0) {
+      let activeDays = 0, doneDays = 0;
+      for (let i = end; i < end + n; i++) {
+        const d = addDays(now, -i);
+        if (d < createdDate(h)) continue;
+        activeDays++;
+        if (isDoneOrFrozen(h, d)) doneDays++;
+      }
+      if (!activeDays) continue;
+      const expected = Math.max(1, Math.round(activeDays * (h.weeklyTarget / 7)));
+      s += expected;
+      c += Math.min(expected, doneDays);
+      continue;
+    }
+    for (let i = end; i < end + n; i++) {
+      const d = addDays(now, -i);
       if (!isScheduled(h, d)) continue;
       const done = isDoneOrFrozen(h, d);
       if (i === 0 && !done) continue;

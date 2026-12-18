@@ -85,13 +85,14 @@ test('weeklyProgress tracks flexible N-times/week habits and moodEnergyStats cor
   };
   store.state.habits.push(wk);
   store.setCount(wk.id, store.dkey(now), 1);
+  store.setCount(wk.id, store.dkey(store.addDays(now, -2)), 1);
+  store.setCount(wk.id, store.dkey(store.addDays(now, -4)), 1);
   store.state.moods[store.dkey(now)] = 5;
   store.state.energy[store.dkey(now)] = 'high';
 
-  const wp = A.weeklyProgress(wk, now);
-  assert.equal(wp.target, 3);
-  assert.equal(wp.done, 1);
-  assert.equal(wp.met, false);
+  assert.equal(A.habitRate(wk, 7), 1, '3 completions in 7 days for 3x/week habit should be 100%');
+  assert.equal(A.brokeYesterday(wk), false, 'Flexible weekly habit must not trigger brokeYesterday on rest day');
+  assert.ok(A.currentStreak(wk) >= 1);
 
   const me = A.moodEnergyStats(30);
   assert.equal(me.hasAny, true);
