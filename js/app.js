@@ -1,7 +1,8 @@
-import { state, save, replaceState, resetState, CATS, BAD, AVATAR_COLORS, dkey, parseKey, addDays, today, uid, getCount, setCount, freezeDay, setMissReason, getUsers, getActiveUser, getActiveUserId, switchUser, createUser, deleteUser, updateActiveUserMeta, getUserHabitCount } from './store.js';
+import { state, save, replaceState, resetState, CATS, BAD, AVATAR_COLORS, dkey, parseKey, addDays, today, uid, getCount, setCount, freezeDay, setMissReason, getUsers, hasUsers, getActiveUser, getActiveUserId, needsOnboarding, switchUser, createUser, deleteUser, updateActiveUserMeta, getUserHabitCount } from './store.js';
 import * as A from './analytics.js';
 import * as P from './photos.js';
 import { getDomains } from './roadmaps.js';
+import { calcBMI, diagnoseProfile, adaptHabitTime } from './onboarding.js';
 import { pickQuote } from './quotes.js';
 import { makeSample } from './sample.js';
 import { t, getLang, setLang, catLabel, dowShort, fmtDate, fmtShort, daysText } from './i18n.js';
@@ -530,6 +531,9 @@ function viewMe() {
   const lang = getLang();
   const theme = getTheme();
   const jCount = Object.keys(state.journals || {}).length;
+  const bio = state.profile && state.profile.bio;
+  const bmi = bio ? calcBMI(bio.height, bio.weight) : null;
+  const diag = bio ? diagnoseProfile(bio, lang) : null;
   return `
   <header class="top"><div class="top-title">${t('me.title')}</div></header>
   <h1 class="h1 mt">${t('me.h1')}</h1>
@@ -554,6 +558,18 @@ function viewMe() {
       <div><div class="big">${A.totalCheckins()}</div><div class="xs muted">${t('me.checkins')}</div></div>
       <div><div class="big">${days}</div><div class="xs muted">${t('me.activeDays')}</div></div>
     </div>
+  </section>
+
+  <section class="card dark mt">
+    <div class="row between start">
+      <div>
+        <div class="eyebrow">${t('ob.bioCardMe')}</div>
+        <div class="h3 mt-xs">${diag ? `${t('ob.bioScoreLabel')}: ${diag.bioScore}/100` : t('ob.s2Title')}</div>
+      </div>
+      ${bmi ? `<span class="tag light">BMI ${bmi.value}</span>` : ''}
+    </div>
+    ${diag ? `<div class="sm op8 mt-s" style="line-height:1.45">${esc(diag.issues[0])}</div>` : `<div class="sm op8 mt-s">${t('ob.s2Sub')}</div>`}
+    <button class="btn sm mt" style="background:#fff;color:#151515" data-act="redo-diagnostic">${t('ob.redoBtn')}</button>
   </section>
 
   <div class="section-title">${t('me.dataSec')}</div>
@@ -1185,6 +1201,8 @@ const actions = {
   'rm-domain': el => openRoadmapsSheet(el.dataset.id, null),
   'rm-pick': el => openRoadmapsSheet(el.dataset.dom, el.dataset.id),
   'rm-apply': el => applyRoadmap(el.dataset.dom, el.dataset.id),
+  'redo-diagnostic': () => { closeSheet(); openOnboarding({ mode: 'redo' }); },
+  'start-new-account': () => { closeSheet(); openOnboarding({ mode: 'new' }); },
   'open-users': () => openUsersSheet(),
   'switch-user': el => {
     const target = getUsers().find(u => u.id === el.dataset.id);
@@ -1441,6 +1459,7 @@ function openUsersSheet() {
         <input id="uf-pin" class="input" name="pin" type="password" inputmode="numeric" maxlength="4" placeholder="${esc(t('user.pinPh'))}"></div>
       <button class="btn mt" type="submit">${t('user.addBtn')}</button>
     </form>
+    <button type="button" class="btn ghost mt" style="border:1.5px solid var(--line)" data-act="start-new-account">${t('ob.createNewLink')}</button>
   `, s => {
     const colorRow = $('[data-group="ucolor"]', s);
     colorRow.addEventListener('click', e => {
@@ -1456,7 +1475,7 @@ function openUsersSheet() {
       const name = f.name.value.trim(); if (!name) return;
       const col = choice(s, 'ucolor') || AVATAR_COLORS[0];
       const pin = f.pin.value.replace(/\D/g, '').slice(0, 4);
-      const u = createUser(name, col, pin);
+      const u = createUser(name, col, pin, { onboardingDone: true });
       dashHabit = null; todayTag = '';
       closeSheet();
       loadPhotos();
@@ -1597,6 +1616,565 @@ function openRecap(wk, startIdx = 0) {
   draw();
 }
 
+/* ================= Full-Screen PIN Lock Gate & 4-Step First-Run Onboarding (v2.5) ================= */
+let sessionUnlocked = false;
+
+function closeOnboardingRoot() {
+  const root = $('#onboarding-root');
+  if (root) root.innerHTML = '';
+  document.body.classList.remove('lock');
+}
+
+function openPinLockScreen() {
+  const u = getActiveUser();
+  if (!u || !u.pin) { sessionUnlocked = true; closeOnboardingRoot(); render(); loadPhotos(); return; }
+  const root = $('#onboarding-root');
+  document.body.classList.add('lock');
+  const users = getUsers();
+  root.innerHTML = `<div class="ob-screen"><div class="ob-inner">
+    <div class="row between mt-s">
+      <div class="eyebrow muted">Momentum</div>
+      <button type="button" id="lock-lang" class="icon-btn xs">${getLang() === 'en' ? 'VI' : 'EN'}</button>
+    </div>
+    <section class="card white mt-l center" style="padding:28px 20px">
+      <div class="avatar" style="width:62px;height:62px;font-size:24px;margin:0 auto;background:${esc(u.color || '#6C4CF1')}">${esc((u.name || 'M')[0].toUpperCase())}</div>
+      <div class="h2 mt">${t('ob.lockTitle')}</div>
+      <div class="sm muted mt-xs">${t('ob.lockSub', { name: esc(u.name) })}</div>
+      <div class="pin-dots" id="lock-dots"><i></i><i></i><i></i><i></i></div>
+      <form id="lock-form" autocomplete="off">
+        <input id="lock-pin" class="input center" style="font-size:24px;letter-spacing:10px;font-weight:800" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autofocus>
+        <button type="submit" class="btn mt">${t('ob.unlockBtn')}</button>
+      </form>
+    </section>
+    ${users.length > 1 ? `<div class="section-title mt-l">${t('ob.switchOther')}</div>
+      <div class="card white">${users.filter(x => x.id !== u.id).map(x => `
+        <button type="button" class="check-row" data-lock-sw="${x.id}" style="padding-left:0">
+          <div class="avatar" style="width:34px;height:34px;font-size:14px;background:${esc(x.color || '#6C4CF1')}">${esc((x.name || 'U')[0].toUpperCase())}</div>
+          <span class="grow b sm" style="margin-left:10px">${esc(x.name)}</span>›
+        </button>`).join('')}</div>` : ''}
+    <button type="button" id="lock-new" class="btn ghost mt" style="border:1.5px solid var(--line)">${t('ob.createNewLink')}</button>
+  </div></div>`;
+
+  const inp = $('#lock-pin', root);
+  const dots = $$('#lock-dots i', root);
+  const syncDots = () => {
+    const v = inp.value.replace(/\D/g, '').slice(0, 4);
+    inp.value = v;
+    dots.forEach((d, i) => d.classList.toggle('on', i < v.length));
+  };
+  const tryUnlock = () => {
+    if (inp.value === u.pin) {
+      sessionUnlocked = true;
+      closeOnboardingRoot();
+      render(); loadPhotos();
+    } else {
+      toast(t('user.wrongPin'));
+      inp.value = ''; syncDots(); inp.focus();
+    }
+  };
+  inp.addEventListener('input', () => { syncDots(); if (inp.value.length === 4) tryUnlock(); });
+  $('#lock-form', root).addEventListener('submit', e => { e.preventDefault(); tryUnlock(); });
+  $('#lock-lang', root).addEventListener('click', () => { setLang(getLang() === 'en' ? 'vi' : 'en'); openPinLockScreen(); });
+  $$('[data-lock-sw]', root).forEach(b => b.addEventListener('click', () => {
+    switchUser(b.dataset.lockSw);
+    if (getActiveUser().pin) openPinLockScreen();
+    else { sessionUnlocked = true; closeOnboardingRoot(); render(); loadPhotos(); }
+  }));
+  $('#lock-new', root).addEventListener('click', () => openOnboarding({ mode: 'new' }));
+}
+
+function openOnboarding({ mode = 'new' } = {}) {
+  const root = $('#onboarding-root');
+  if (!root) return;
+  document.body.classList.add('lock');
+  const isRedo = mode === 'redo';
+  const curBio = (isRedo && state.profile && state.profile.bio) ? state.profile.bio : {};
+  let step = isRedo ? 2 : 1;
+  let showAllRoadmaps = false;
+
+  const draft = {
+    name: isRedo ? (state.profile.name || '') : '',
+    color: isRedo ? (getActiveUser().color || AVATAR_COLORS[0]) : AVATAR_COLORS[0],
+    pin: '',
+    pinConfirm: '',
+    age: curBio.age || 22,
+    gender: curBio.gender || 'male',
+    height: curBio.height || 170,
+    weight: curBio.weight || 65,
+    sleepHours: curBio.sleepHours || '55_65',
+    bedtime: curBio.bedtime || '23_00',
+    activity: curBio.activity || 'low',
+    screenTime: curBio.screenTime || '3_5',
+    role: curBio.role || 'student',
+    peakTime: curBio.peakTime || 'morning',
+    pains: Array.isArray(curBio.pains) ? [...curBio.pains] : ['procrastinate'],
+    selectedDomainId: null,
+    selectedRoadmapId: null,
+    goalTitle: '',
+    setupHabits: [],
+    theme: getTheme(),
+  };
+
+  const syncSelectedRoadmap = (diag) => {
+    const domains = getDomains(getLang());
+    let picked = null;
+    if (draft.selectedDomainId && draft.selectedRoadmapId) {
+      const dom = domains.find(d => d.id === draft.selectedDomainId);
+      const rm = dom && dom.roadmaps.find(r => r.id === draft.selectedRoadmapId);
+      if (dom && rm) picked = { domainId: dom.id, roadmapId: rm.id, roadmap: rm };
+    }
+    if (!picked && diag.recommendedRoadmaps.length) {
+      picked = diag.recommendedRoadmaps[0];
+      draft.selectedDomainId = picked.domainId;
+      draft.selectedRoadmapId = picked.roadmapId;
+    }
+    if (picked) {
+      draft.goalTitle = picked.roadmap.title;
+      draft.setupHabits = picked.roadmap.habits.map(h => ({
+        ...h,
+        enabled: true,
+        time: adaptHabitTime(h.time || '', draft.peakTime),
+      }));
+    }
+  };
+
+  const bmiLabel = (key) => t({ under: 'ob.bmiUnder', normal: 'ob.bmiNormal', over: 'ob.bmiOver', obese: 'ob.bmiObese' }[key] || 'ob.bmiNormal');
+
+  const draw = () => {
+    const lang = getLang();
+    const diag = step >= 3 ? diagnoseProfile(draft, lang) : null;
+    if (step === 3 && !draft.selectedRoadmapId && diag) syncSelectedRoadmap(diag);
+    if (step === 4 && !draft.setupHabits.length && diag) syncSelectedRoadmap(diag);
+
+    const barHtml = `<div class="ob-bar">${[1, 2, 3, 4].map(i => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>`;
+    const topHtml = `
+      ${barHtml}
+      <div class="row between mb-s">
+        ${step > (isRedo ? 2 : 1) ? `<button type="button" id="ob-back" class="link sm">${t('ob.back')}</button>`
+          : (isRedo ? `<button type="button" id="ob-close" class="link sm">${t('ob.back')}</button>` : `<span class="xs muted b">${t('ob.step', { n: step })}</span>`)}
+        <div class="row gap-s">
+          <span class="xs muted b">${t('ob.step', { n: step })}</span>
+          <button type="button" id="ob-lang" class="icon-btn xs">${lang === 'en' ? 'VI' : 'EN'}</button>
+        </div>
+      </div>`;
+
+    let bodyHtml = '';
+
+    // BƯỚC 1: TẠO TÀI KHOẢN & MÃ PIN
+    if (step === 1) {
+      bodyHtml = `
+        <div class="eyebrow muted mt">${t('ob.s1Eyebrow')}</div>
+        <h1 class="h1 mt-xs">${t('ob.s1Title')}</h1>
+        <div class="sm muted mt-s" style="line-height:1.5">${t('ob.s1Sub')}</div>
+        <form id="ob-s1" class="card white mt" autocomplete="off">
+          <div class="field" style="margin-top:0">
+            <label for="ob-name">${t('ob.nameLabel')}</label>
+            <input id="ob-name" class="input" maxlength="30" required placeholder="${esc(t('ob.namePh'))}" value="${esc(draft.name)}">
+          </div>
+          <div class="field">
+            <label>${t('user.color')}</label>
+            <div class="row gap-s" id="ob-colors">${AVATAR_COLORS.map(col => `<button type="button" data-col="${col}" style="width:36px;height:36px;border-radius:50%;background:${col};border:3px solid ${draft.color === col ? 'var(--ink)' : 'transparent'}"></button>`).join('')}</div>
+          </div>
+          <div class="field">
+            <label for="ob-pin">${t('ob.pinLabel')}</label>
+            <input id="ob-pin" class="input" type="password" inputmode="numeric" maxlength="4" required placeholder="${esc(t('ob.pinPh'))}" value="${esc(draft.pin)}">
+          </div>
+          <div class="field">
+            <label for="ob-pin2">${t('ob.pinConfirmLabel')}</label>
+            <input id="ob-pin2" class="input" type="password" inputmode="numeric" maxlength="4" required placeholder="${esc(t('ob.pinConfirmPh'))}" value="${esc(draft.pinConfirm)}">
+          </div>
+          <button type="submit" class="btn mt-l">${t('ob.next')}</button>
+        </form>
+        <div class="xs muted center mt">${t('ob.privacyNote')}</div>
+        ${hasUsers() ? `<button type="button" id="ob-existing" class="btn ghost mt" style="border:1.5px solid var(--line)">${t('ob.existingLogin')}</button>` : ''}`;
+    }
+
+    // BƯỚC 2: CÂU HỎI NHÂN TRẮC HỌC & CHẨN ĐOÁN VẤN ĐỀ
+    if (step === 2) {
+      const bmi = calcBMI(draft.height, draft.weight);
+      const painOpts = [
+        ['procrastinate', 'ob.pProcrastinate'],
+        ['sleep_fatigue', 'ob.pSleep'],
+        ['body_weight', 'ob.pBody'],
+        ['study_skill', 'ob.pStudy'],
+        ['phone_stress', 'ob.pPhone'],
+        ['money_spend', 'ob.pMoney'],
+      ];
+      bodyHtml = `
+        <div class="eyebrow muted mt">${t('ob.s2Eyebrow')}</div>
+        <h1 class="h1 mt-xs" style="font-size:32px">${t('ob.s2Title')}</h1>
+        <div class="sm muted mt-s" style="line-height:1.5">${t('ob.s2Sub')}</div>
+
+        <section class="card white mt">
+          <div class="b">${t('ob.bioCard')}</div>
+          <div class="grid2 mt-s">
+            <div class="field" style="margin-top:0"><label for="ob-age">${t('ob.age')}</label>
+              <input id="ob-age" class="input" type="number" min="10" max="90" inputmode="numeric" value="${esc(draft.age)}"></div>
+            <div class="field" style="margin-top:0"><label>${t('ob.gender')}</label>
+              <div class="seg" style="background:var(--pill-bg)" data-ob-grp="gender">
+                <button type="button" data-v="male" class="${draft.gender === 'male' ? 'on' : ''}">${t('ob.gMale')}</button>
+                <button type="button" data-v="female" class="${draft.gender === 'female' ? 'on' : ''}">${t('ob.gFemale')}</button>
+                <button type="button" data-v="other" class="${draft.gender === 'other' ? 'on' : ''}">${t('ob.gOther')}</button>
+              </div>
+            </div>
+          </div>
+          <div class="grid2 mt-s">
+            <div class="field" style="margin-top:0"><label for="ob-h">${t('ob.height')}</label>
+              <input id="ob-h" class="input" type="number" min="100" max="230" inputmode="numeric" value="${esc(draft.height)}"></div>
+            <div class="field" style="margin-top:0"><label for="ob-w">${t('ob.weight')}</label>
+              <input id="ob-w" class="input" type="number" min="25" max="250" step="0.5" inputmode="decimal" value="${esc(draft.weight)}"></div>
+          </div>
+          <div class="bmi-box mt-s" id="ob-bmi-box">
+            <div><div class="xs muted">${t('ob.bmiLabel')}</div><div class="b sm" id="ob-bmi-val">${bmi ? `${bmi.value} · ${bmiLabel(bmi.statusKey)}` : t('ob.bmiEmpty')}</div></div>
+            ${bmi ? `<span class="tag" style="background:var(--ink);color:var(--bg)">${bmi.value}</span>` : ''}
+          </div>
+          <div class="field"><label>${t('ob.sleepHours')}</label>
+            <div class="seg" style="background:var(--pill-bg)" data-ob-grp="sleepHours">
+              <button type="button" data-v="lt55" class="${draft.sleepHours === 'lt55' ? 'on' : ''}">${t('ob.slLt55')}</button>
+              <button type="button" data-v="55_65" class="${draft.sleepHours === '55_65' ? 'on' : ''}">${t('ob.sl5565')}</button>
+              <button type="button" data-v="7_8" class="${draft.sleepHours === '7_8' ? 'on' : ''}">${t('ob.sl78')}</button>
+              <button type="button" data-v="gt8" class="${draft.sleepHours === 'gt8' ? 'on' : ''}">${t('ob.slGt8')}</button>
+            </div>
+          </div>
+          <div class="field"><label>${t('ob.bedtime')}</label>
+            <div class="seg" style="background:var(--pill-bg)" data-ob-grp="bedtime">
+              <button type="button" data-v="before23" class="${draft.bedtime === 'before23' ? 'on' : ''}">${t('ob.btBefore23')}</button>
+              <button type="button" data-v="23_00" class="${draft.bedtime === '23_00' ? 'on' : ''}">${t('ob.bt2300')}</button>
+              <button type="button" data-v="after00" class="${draft.bedtime === 'after00' ? 'on' : ''}">${t('ob.btAfter00')}</button>
+            </div>
+          </div>
+          <div class="field"><label>${t('ob.activity')}</label>
+            <div class="seg" style="background:var(--pill-bg)" data-ob-grp="activity">
+              <button type="button" data-v="low" class="${draft.activity === 'low' ? 'on' : ''}">${t('ob.actLow')}</button>
+              <button type="button" data-v="mid" class="${draft.activity === 'mid' ? 'on' : ''}">${t('ob.actMid')}</button>
+              <button type="button" data-v="high" class="${draft.activity === 'high' ? 'on' : ''}">${t('ob.actHigh')}</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card white mt">
+          <div class="b">${t('ob.lifeCard')}</div>
+          <div class="field"><label>${t('ob.screenTime')}</label>
+            <div class="seg" style="background:var(--pill-bg)" data-ob-grp="screenTime">
+              <button type="button" data-v="lt15" class="${draft.screenTime === 'lt15' ? 'on' : ''}">${t('ob.scLt15')}</button>
+              <button type="button" data-v="15_3" class="${draft.screenTime === '15_3' ? 'on' : ''}">${t('ob.sc153')}</button>
+              <button type="button" data-v="3_5" class="${draft.screenTime === '3_5' ? 'on' : ''}">${t('ob.sc35')}</button>
+              <button type="button" data-v="gt5" class="${draft.screenTime === 'gt5' ? 'on' : ''}">${t('ob.scGt5')}</button>
+            </div>
+          </div>
+          <div class="field"><label>${t('ob.role')}</label>
+            <div class="seg" style="background:var(--pill-bg)" data-ob-grp="role">
+              <button type="button" data-v="student" class="${draft.role === 'student' ? 'on' : ''}">${t('ob.rStudent')}</button>
+              <button type="button" data-v="worker" class="${draft.role === 'worker' ? 'on' : ''}">${t('ob.rWorker')}</button>
+              <button type="button" data-v="freelance" class="${draft.role === 'freelance' ? 'on' : ''}">${t('ob.rFreelance')}</button>
+              <button type="button" data-v="both" class="${draft.role === 'both' ? 'on' : ''}">${t('ob.rBoth')}</button>
+            </div>
+          </div>
+          <div class="field"><label>${t('ob.peakTime')}</label>
+            <div class="seg" style="background:var(--pill-bg)" data-ob-grp="peakTime">
+              <button type="button" data-v="morning" class="${draft.peakTime === 'morning' ? 'on' : ''}">${t('ob.pkMorning')}</button>
+              <button type="button" data-v="day" class="${draft.peakTime === 'day' ? 'on' : ''}">${t('ob.pkDay')}</button>
+              <button type="button" data-v="evening" class="${draft.peakTime === 'evening' ? 'on' : ''}">${t('ob.pkEvening')}</button>
+            </div>
+          </div>
+          <div class="field"><label>${t('ob.painsLabel')}</label>
+            <div class="ob-pain-grid" id="ob-pains">
+              ${painOpts.map(([k, tk]) => `<button type="button" data-pain="${k}" class="${draft.pains.includes(k) ? 'on' : ''}">${t(tk)}</button>`).join('')}
+            </div>
+          </div>
+        </section>
+
+        <button type="button" id="ob-s2-next" class="btn mt-l">${t('ob.next')}</button>`;
+    }
+
+    // BƯỚC 3: PHÂN TÍCH VẤN ĐỀ & GỢI Ý LĨNH VỰC + MỤC TIÊU
+    if (step === 3 && diag) {
+      const domains = getDomains(lang);
+      bodyHtml = `
+        <div class="eyebrow muted mt">${t('ob.s3Eyebrow')}</div>
+        <h1 class="h1 mt-xs" style="font-size:32px">${t('ob.s3Title')}</h1>
+        <div class="sm muted mt-s" style="line-height:1.5">${t('ob.s3Sub')}</div>
+
+        <section class="card dark mt">
+          <div class="row between start">
+            <div>
+              <div class="eyebrow">${t('ob.bioScoreLabel')}</div>
+              <div class="big mt-xs" style="font-size:44px">${diag.bioScore}<span class="sm op6">/100</span></div>
+            </div>
+            ${diag.bmi ? `<div class="right"><span class="tag light">BMI ${diag.bmi.value}</span><div class="xs op6 mt-xs">${bmiLabel(diag.bmi.statusKey)}</div></div>` : ''}
+          </div>
+          <div class="eyebrow mt">${t('ob.issuesTitle')}</div>
+          <div class="mt-s" style="display:flex;flex-direction:column;gap:8px">
+            ${diag.issues.map(iss => `<div class="sm" style="background:rgba(255,255,255,.1);padding:10px 12px;border-radius:14px;line-height:1.45">${esc(iss)}</div>`).join('')}
+          </div>
+        </section>
+
+        <div class="section-title">${t('ob.domainsTitle')}</div>
+        <section class="card white">
+          ${diag.domainScores.map((ds, i) => {
+            const c = CATS[ds.id] || CATS.health;
+            return `<div class="${i > 0 ? 'mt-s' : ''}">
+              <div class="row between xs b"><span>${esc(catLabel(ds.id))}</span><span>${ds.matchPct}%</span></div>
+              <div class="dom-bar"><i style="width:${ds.matchPct}%;background:${c.bg}"></i></div>
+            </div>`;
+          }).join('')}
+        </section>
+
+        <div class="section-title">${t('ob.topGoalsTitle')}</div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          ${diag.recommendedRoadmaps.map(rec => {
+            const dc = CATS[rec.domainId] || CATS.health;
+            const sel = draft.selectedRoadmapId === rec.roadmapId;
+            return `<article class="card white ob-rm-card ${sel ? 'sel' : ''}" data-ob-rm="${rec.domainId}:${rec.roadmapId}">
+              <div class="row between start gap-s">
+                <span class="tag" style="background:${dc.bg};color:${dc.fg}">${esc(rec.domainTitle)}</span>
+                <span class="tag" style="background:${sel ? 'var(--ink)' : 'var(--pill-bg)'};color:${sel ? 'var(--bg)' : 'var(--ink)'}">${t('ob.matchPct', { n: rec.matchPct })}</span>
+              </div>
+              <div class="h3 mt-s">${esc(rec.roadmap.title)}</div>
+              <div class="xs b mt-xs" style="color:var(--violet)">${esc(rec.reason)}</div>
+              <div class="xs muted mt-xs">${t('rm.meta', { days: rec.roadmap.days, ms: rec.roadmap.milestones.length, hs: rec.roadmap.habits.length })}</div>
+            </article>`;
+          }).join('')}
+        </div>
+
+        <button type="button" id="ob-toggle-all" class="btn ghost mt" style="border:1.5px solid var(--line)">${showAllRoadmaps ? t('ob.hideAll') : t('ob.browseAll')}</button>
+        ${showAllRoadmaps ? `<div class="mt" style="display:flex;flex-direction:column;gap:12px">
+          ${domains.map(d => {
+            const dc = CATS[d.id] || CATS.health;
+            return `<div class="card white">
+              <div class="row between"><span class="tag" style="background:${dc.bg};color:${dc.fg}">${esc(d.title)}</span><span class="xs muted">${d.roadmaps.length}</span></div>
+              <div class="mt-s" style="display:flex;flex-direction:column;gap:8px">
+                ${d.roadmaps.map(r => {
+                  const sel = draft.selectedRoadmapId === r.id;
+                  return `<button type="button" class="check-row" style="border:${sel ? '2px solid var(--ink)' : '1px solid var(--line)'};border-radius:14px;padding:10px 12px;text-align:left" data-ob-rm="${d.id}:${r.id}">
+                    <div class="grow"><div class="sm b">${esc(r.title)}</div><div class="xs muted">${r.days} ${t('dash.days')} · ${r.habits.length} ${t('nav.today').toLowerCase()}</div></div>
+                    ${sel ? '<span class="tag" style="background:var(--ink);color:var(--bg)">✓</span>' : ''}
+                  </button>`;
+                }).join('')}
+              </div>
+            </div>`;
+          }).join('')}
+        </div>` : ''}
+
+        <button type="button" id="ob-s3-next" class="btn mt-l">${t('ob.next')}</button>`;
+    }
+
+    // BƯỚC 4: SET UP & SỬ DỤNG TRONG APP
+    if (step === 4 && diag) {
+      const dom = getDomains(lang).find(d => d.id === draft.selectedDomainId);
+      const rm = dom && dom.roadmaps.find(r => r.id === draft.selectedRoadmapId);
+      const dc = CATS[draft.selectedDomainId] || CATS.health;
+      bodyHtml = `
+        <div class="eyebrow muted mt">${t('ob.s4Eyebrow')}</div>
+        <h1 class="h1 mt-xs" style="font-size:32px">${t('ob.s4Title')}</h1>
+        <div class="sm muted mt-s" style="line-height:1.5">${t('ob.s4Sub')}</div>
+
+        <section class="card mt" ${dc.bg === '#151515' ? 'data-dark-card="1"' : ''} style="background:${dc.bg};color:${dc.fg}">
+          <div class="row gap">
+            <div class="avatar" style="width:42px;height:42px;font-size:17px;background:${esc(draft.color)};border:2px solid rgba(255,255,255,.5)">${esc((draft.name || state.profile.name || 'M')[0].toUpperCase())}</div>
+            <div>
+              <div class="b">${esc(draft.name || state.profile.name)} ${!isRedo ? '· PIN ✓' : ''}</div>
+              <div class="xs op8">${esc(dom ? dom.title : '')} · ${rm ? rm.days : 30} ${t('dash.days')}</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card white mt">
+          <div class="field" style="margin-top:0">
+            <label for="ob-gtitle">${t('ob.goalNameLabel')}</label>
+            <input id="ob-gtitle" class="input" maxlength="80" value="${esc(draft.goalTitle)}">
+          </div>
+          <div class="field">
+            <label>${t('ob.themeSetupLabel')}</label>
+            <div class="seg" style="background:var(--pill-bg)" id="ob-theme-seg">
+              <button type="button" data-th="light" class="${draft.theme === 'light' ? 'on' : ''}">${t('me.themeLight')}</button>
+              <button type="button" data-th="dark" class="${draft.theme === 'dark' ? 'on' : ''}">${t('me.themeDark')}</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="section-title">${t('ob.habitsSetupTitle')}</div>
+        <section class="card white">
+          ${draft.setupHabits.map((h, i) => `
+            <div class="hrow" style="align-items:flex-start;gap:10px">
+              <input type="checkbox" data-ob-hen="${i}" ${h.enabled ? 'checked' : ''} style="width:20px;height:20px;margin-top:3px;accent-color:var(--ink)">
+              <div class="grow">
+                <div class="sm b">${esc(h.name)}</div>
+                <div class="xs muted mt-xs">${daysText(h.days || [0,1,2,3,4,5,6])}</div>
+                ${h.minVersion ? `<div class="xs muted mt-xs">${t('energy.minPrefix')}${esc(h.minVersion)}</div>` : ''}
+              </div>
+              <input type="time" data-ob-htime="${i}" value="${esc(h.time || '')}" class="input" style="width:98px;padding:6px 8px;font-size:13px">
+            </div>`).join('')}
+        </section>
+
+        <button type="button" id="ob-finish" class="btn mt-l">${t('ob.finishBtn')}</button>`;
+    }
+
+    root.innerHTML = `<div class="ob-screen"><div class="ob-inner">${topHtml}${bodyHtml}</div></div>`;
+    root.querySelector('.ob-screen').scrollTop = 0;
+
+    // Wire common header controls
+    $('#ob-lang', root)?.addEventListener('click', () => {
+      setLang(getLang() === 'en' ? 'vi' : 'en');
+      if (step >= 3) {
+        const d2 = diagnoseProfile(draft, getLang());
+        draft.setupHabits = [];
+        syncSelectedRoadmap(d2);
+      }
+      draw();
+    });
+    $('#ob-back', root)?.addEventListener('click', () => { step = Math.max(isRedo ? 2 : 1, step - 1); draw(); });
+    $('#ob-close', root)?.addEventListener('click', () => { closeOnboardingRoot(); render(); });
+
+    // Wire Step 1
+    if (step === 1) {
+      $('#ob-colors', root).addEventListener('click', e => {
+        const b = e.target.closest('button[data-col]'); if (!b) return;
+        draft.color = b.dataset.col;
+        $$('#ob-colors button', root).forEach(x => x.style.borderColor = x.dataset.col === draft.color ? 'var(--ink)' : 'transparent');
+      });
+      $('#ob-s1', root).addEventListener('submit', e => {
+        e.preventDefault();
+        draft.name = $('#ob-name', root).value.trim();
+        draft.pin = $('#ob-pin', root).value.replace(/\D/g, '').slice(0, 4);
+        draft.pinConfirm = $('#ob-pin2', root).value.replace(/\D/g, '').slice(0, 4);
+        if (!draft.name) return toast(t('ob.nameErr'));
+        if (draft.pin.length !== 4) return toast(t('ob.pinErrLen'));
+        if (draft.pin !== draft.pinConfirm) return toast(t('ob.pinErrMatch'));
+        step = 2; draw();
+      });
+      $('#ob-existing', root)?.addEventListener('click', () => {
+        closeOnboardingRoot();
+        if (getActiveUser().pin && !sessionUnlocked) openPinLockScreen();
+        else { render(); openUsersSheet(); }
+      });
+    }
+
+    // Wire Step 2
+    if (step === 2) {
+      const updateBmiUI = () => {
+        draft.age = parseInt($('#ob-age', root).value, 10) || '';
+        draft.height = parseFloat($('#ob-h', root).value) || '';
+        draft.weight = parseFloat($('#ob-w', root).value) || '';
+        const b = calcBMI(draft.height, draft.weight);
+        $('#ob-bmi-box', root).innerHTML = `
+          <div><div class="xs muted">${t('ob.bmiLabel')}</div><div class="b sm">${b ? `${b.value} · ${bmiLabel(b.statusKey)}` : t('ob.bmiEmpty')}</div></div>
+          ${b ? `<span class="tag" style="background:var(--ink);color:var(--bg)">${b.value}</span>` : ''}`;
+      };
+      $('#ob-age', root).addEventListener('input', updateBmiUI);
+      $('#ob-h', root).addEventListener('input', updateBmiUI);
+      $('#ob-w', root).addEventListener('input', updateBmiUI);
+      $$('[data-ob-grp]', root).forEach(g => g.addEventListener('click', e => {
+        const b = e.target.closest('button[data-v]'); if (!b) return;
+        draft[g.dataset.obGrp] = b.dataset.v;
+        $$('button[data-v]', g).forEach(x => x.classList.toggle('on', x === b));
+      }));
+      $('#ob-pains', root).addEventListener('click', e => {
+        const b = e.target.closest('button[data-pain]'); if (!b) return;
+        const p = b.dataset.pain;
+        if (draft.pains.includes(p)) draft.pains = draft.pains.filter(x => x !== p);
+        else if (draft.pains.length < 3) draft.pains.push(p);
+        $$('#ob-pains button', root).forEach(x => x.classList.toggle('on', draft.pains.includes(x.dataset.pain)));
+      });
+      $('#ob-s2-next', root).addEventListener('click', () => {
+        draft.selectedDomainId = null;
+        draft.selectedRoadmapId = null;
+        draft.setupHabits = [];
+        step = 3; draw();
+      });
+    }
+
+    // Wire Step 3
+    if (step === 3 && diag) {
+      $$('[data-ob-rm]', root).forEach(el => el.addEventListener('click', () => {
+        const [domId, rmId] = el.dataset.obRm.split(':');
+        draft.selectedDomainId = domId;
+        draft.selectedRoadmapId = rmId;
+        syncSelectedRoadmap(diag);
+        draw();
+      }));
+      $('#ob-toggle-all', root).addEventListener('click', () => { showAllRoadmaps = !showAllRoadmaps; draw(); });
+      $('#ob-s3-next', root).addEventListener('click', () => {
+        syncSelectedRoadmap(diag);
+        step = 4; draw();
+      });
+    }
+
+    // Wire Step 4
+    if (step === 4) {
+      $('#ob-gtitle', root).addEventListener('input', e => { draft.goalTitle = e.target.value; });
+      $('#ob-theme-seg', root).addEventListener('click', e => {
+        const b = e.target.closest('button[data-th]'); if (!b) return;
+        draft.theme = b.dataset.th;
+        document.documentElement.dataset.theme = draft.theme;
+        $$('#ob-theme-seg button', root).forEach(x => x.classList.toggle('on', x === b));
+      });
+      $$('[data-ob-hen]', root).forEach(cb => cb.addEventListener('change', () => {
+        draft.setupHabits[parseInt(cb.dataset.obHen, 10)].enabled = cb.checked;
+      }));
+      $$('[data-ob-htime]', root).forEach(ti => ti.addEventListener('change', () => {
+        draft.setupHabits[parseInt(ti.dataset.obHtime, 10)].time = ti.value;
+      }));
+      $('#ob-finish', root).addEventListener('click', () => {
+        const bioPayload = {
+          age: draft.age, gender: draft.gender, height: draft.height, weight: draft.weight,
+          sleepHours: draft.sleepHours, bedtime: draft.bedtime, activity: draft.activity,
+          screenTime: draft.screenTime, role: draft.role, peakTime: draft.peakTime, pains: draft.pains,
+          updatedAt: dkey(),
+        };
+        if (!isRedo) {
+          createUser(draft.name, draft.color, draft.pin, {
+            lang: getLang(), theme: draft.theme, onboardingDone: true, bio: bioPayload,
+          });
+        } else {
+          state.profile.bio = bioPayload;
+          state.profile.theme = draft.theme;
+          state.profile.onboardingDone = true;
+          save();
+        }
+        applyTheme();
+
+        // Tạo mục tiêu & các thói quen đã tùy chỉnh ở bước Set up
+        const dom = getDomains(getLang()).find(d => d.id === draft.selectedDomainId);
+        const rm = dom && dom.roadmaps.find(r => r.id === draft.selectedRoadmapId);
+        if (dom && rm) {
+          const now = today(), created = dkey(now), habitIds = [];
+          for (const h of draft.setupHabits) {
+            if (!h.enabled) continue;
+            const existing = state.habits.find(x => !x.archived && x.name.toLowerCase() === h.name.toLowerCase());
+            if (existing) habitIds.push(existing.id);
+            else {
+              const id = uid();
+              state.habits.push({
+                id, created, archived: false, days: h.days ? [...h.days] : [0, 1, 2, 3, 4, 5, 6],
+                target: h.target || 1, unit: h.unit || '', time: h.time || '',
+                name: h.name, minVersion: h.minVersion || '', kind: h.kind || 'good',
+                cat: h.cat || dom.id, tags: h.tags ? [...h.tags] : [],
+              });
+              habitIds.push(id);
+            }
+          }
+          state.goals.push({
+            id: uid(), title: (draft.goalTitle || rm.title).trim(), why: rm.why, cat: dom.id, type: 'milestones',
+            start: 0, current: 0, target: 0, unit: '',
+            deadline: dkey(addDays(now, rm.days)), created, habitIds, history: [],
+            milestones: rm.milestones.map(title => ({ id: uid(), title, done: false })),
+          });
+          save();
+        }
+
+        sessionUnlocked = true;
+        dashHabit = null; todayTag = ''; tab = 'today';
+        closeOnboardingRoot();
+        render(); loadPhotos();
+        toast(t('ob.finishToast', { name: state.profile.name || draft.name }));
+      });
+    }
+  };
+
+  draw();
+}
+
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = actions[el.dataset.act]; if (fn) { e.preventDefault(); fn(el, e); }
@@ -1623,7 +2201,15 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ================= Khởi động ================= */
-render();
-loadPhotos();
+syncChrome();
+if (needsOnboarding()) {
+  openOnboarding({ mode: 'new' });
+} else if (getActiveUser().pin && !sessionUnlocked) {
+  openPinLockScreen();
+} else {
+  sessionUnlocked = true;
+  render();
+  loadPhotos();
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

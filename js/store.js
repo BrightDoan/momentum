@@ -15,7 +15,7 @@ export const AVATAR_COLORS = ['#6C4CF1', '#E0524A', '#151515', '#2F9E44', '#D977
 
 const empty = (name = '') => ({
   version: 2,
-  profile: { name, lang: 'vi', theme: 'light' },
+  profile: { name, lang: 'vi', theme: 'light', onboardingDone: false, bio: null },
   habits: [],
   goals: [],
   logs: {},
@@ -37,21 +37,23 @@ function loadRegistry() {
   } catch (e) { /* khởi tạo mới */ }
 
   // Tự động di chuyển dữ liệu v1/v2.1 sang người dùng mặc định (không mất dữ liệu cũ)
-  let legacyName = '';
   try {
     const legacy = JSON.parse(localStorage.getItem(LEGACY_KEY));
     if (legacy && legacy.version) {
-      legacyName = (legacy.profile && legacy.profile.name) || '';
+      const legacyName = (legacy.profile && legacy.profile.name) || '';
+      legacy.profile = { ...(legacy.profile || {}), onboardingDone: true };
       localStorage.setItem(userDataKey('u_default'), JSON.stringify(legacy));
+      const reg = {
+        activeId: 'u_default',
+        users: [{ id: 'u_default', name: legacyName || 'Người dùng 1', color: '#6C4CF1', pin: '' }],
+      };
+      try { localStorage.setItem(USERS_KEY, JSON.stringify(reg)); } catch (e) {}
+      return reg;
     }
   } catch (e) { /* bỏ qua nếu hỏng */ }
 
-  const reg = {
-    activeId: 'u_default',
-    users: [{ id: 'u_default', name: legacyName || 'Người dùng 1', color: '#6C4CF1', pin: '' }],
-  };
-  try { localStorage.setItem(USERS_KEY, JSON.stringify(reg)); } catch (e) {}
-  return reg;
+  // Lần đầu tiên vào app: chưa có tài khoản -> kích hoạt luồng tạo tài khoản & PIN
+  return { activeId: null, users: [] };
 }
 
 let registry = loadRegistry();
@@ -61,14 +63,18 @@ function saveRegistry() {
 }
 
 function loadUserState(userId) {
+  if (!userId) return empty('');
   try {
     const s = JSON.parse(localStorage.getItem(userDataKey(userId)));
     if (s && s.version) {
+      const hasLegacyData = (s.habits && s.habits.length > 0) || (s.goals && s.goals.length > 0) || (s.logs && Object.keys(s.logs).length > 0);
+      const prof = { ...empty().profile, ...(s.profile || {}) };
+      if (hasLegacyData && s.profile && s.profile.onboardingDone === undefined) prof.onboardingDone = true;
       return {
         ...empty(),
         ...s,
         version: 2,
-        profile: { ...empty().profile, ...(s.profile || {}) },
+        profile: prof,
       };
     }
   } catch (e) { /* dữ liệu hỏng -> tạo mới */ }
@@ -79,16 +85,19 @@ function loadUserState(userId) {
 export let state = loadUserState(registry.activeId);
 
 export function getUsers() { return registry.users; }
+export function hasUsers() { return registry.users.length > 0; }
 export function getActiveUserId() { return registry.activeId; }
-export function getActiveUser() { return registry.users.find(u => u.id === registry.activeId) || registry.users[0]; }
+export function getActiveUser() { return registry.users.find(u => u.id === registry.activeId) || registry.users[0] || { id: '', name: '', color: '#6C4CF1', pin: '' }; }
+export function needsOnboarding() { return !registry.users.length || !registry.activeId || !state.profile?.onboardingDone; }
 
 export function save() {
+  if (!registry.activeId) return;
   try { localStorage.setItem(userDataKey(registry.activeId), JSON.stringify(state)); }
   catch (e) { alert('Không lưu được dữ liệu: bộ nhớ đầy?'); }
 }
 
 export function updateActiveUserMeta(patch) {
-  const u = getActiveUser();
+  const u = registry.users.find(x => x.id === registry.activeId);
   if (!u) return;
   Object.assign(u, patch);
   saveRegistry();
@@ -102,17 +111,20 @@ export function switchUser(id) {
   return true;
 }
 
-export function createUser(name, color = '#6C4CF1', pin = '') {
+export function createUser(name, color = '#6C4CF1', pin = '', extraProfile = {}) {
   const id = 'u_' + uid();
   const cleanName = String(name || '').trim() || `User ${registry.users.length + 1}`;
   const cleanPin = String(pin || '').replace(/\D/g, '').slice(0, 4);
-  const lang = state.profile?.lang || 'vi';
-  const theme = state.profile?.theme || 'light';
+  const lang = extraProfile.lang || state.profile?.lang || 'vi';
+  const theme = extraProfile.theme || state.profile?.theme || 'light';
   const user = { id, name: cleanName, color: color || '#6C4CF1', pin: cleanPin };
   registry.users.push(user);
   registry.activeId = id;
   saveRegistry();
-  state = { ...empty(cleanName), profile: { name: cleanName, lang, theme } };
+  state = {
+    ...empty(cleanName),
+    profile: { ...empty(cleanName).profile, lang, theme, ...extraProfile, name: cleanName },
+  };
   save();
   return user;
 }

@@ -177,3 +177,24 @@ textarea.input { min-height: 84px; resize: vertical; line-height: 1.45; }
   padding: 12px 18px; border-radius: 999px; font-weight: 700; font-size: 14px; z-index: 60; transition: transform .3s cubic-bezier(.2,.8,.2,1);
   max-width: 92%; text-align: center; box-shadow: 0 10px 30px -10px rgba(0,0,0,.45); }
 .toast.show { transform: translate(-50%, 0); }
+
+/* v2.5 Full-screen Onboarding & PIN Gate */
+.ob-screen { position: fixed; inset: 0; z-index: 50; background: var(--bg); color: var(--ink); overflow-y: auto;
+  -webkit-overflow-scrolling: touch; padding: calc(var(--sat) + 14px) 18px calc(var(--sab) + 32px); }
+.ob-inner { max-width: 440px; margin: 0 auto; }
+.ob-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 16px; }
+.ob-bar i { height: 5px; border-radius: 99px; background: var(--line); display: block; transition: background .25s; }
+.ob-bar i.on { background: var(--ink); }
+.bmi-box { border-radius: 18px; padding: 12px 14px; background: var(--pill-bg); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dom-bar { height: 7px; border-radius: 99px; background: var(--pill-bg); overflow: hidden; margin-top: 6px; }
+.dom-bar i { display: block; height: 100%; border-radius: 99px; }
+.ob-rm-card { border: 2px solid var(--line); transition: border-color .15s, transform .15s; cursor: pointer; }
+.ob-rm-card.sel { border-color: var(--ink); box-shadow: 0 8px 24px -12px rgba(0,0,0,.28); }
+.ob-pain-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.ob-pain-grid button { padding: 10px 13px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--surface);
+  color: var(--ink); font-size: 13px; font-weight: 700; text-align: left; }
+.ob-pain-grid button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.pin-dots { display: flex; justify-content: center; gap: 14px; margin: 18px 0; }
+.pin-dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--ink); display: block; }
+.pin-dots i.on { background: var(--ink); }
+
