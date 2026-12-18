@@ -83,7 +83,9 @@ function attachSheetDrag(sheet, overlay) {
   sheet.addEventListener('touchend', onEnd, { passive: true });
   sheet.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    if (!e.target.closest('.grabber')) return;
+    if (e.target.closest('button, input, textarea, select')) return;
+    if (!e.target.closest('.grabber, .sheet-head')) return;
+    e.preventDefault();
     onStart(e.clientY, e.target);
     const mm = ev => onMove(ev.clientY, ev);
     const mu = () => { window.removeEventListener('pointermove', mm); window.removeEventListener('pointerup', mu); onEnd(); };
@@ -471,7 +473,7 @@ function habitCard(h) {
               ${h.minVersion ? `<div class="xs b op8">${t('energy.minPrefix')}${esc(h.minVersion)}</div>` : ''}
               <div class="peek-7d">${d7.map(ok => `<i class="${ok ? 'on' : ''}"></i>`).join('')}</div>
             </div>
-            <div class="row gap-s">
+            <div class="peek-actions">
               ${!done ? `<button class="peek-btn ${isDarkText ? 'dark' : ''}" data-act="check" data-id="${h.id}">${peekPhotoTxt}</button>` : ''}
               <button class="peek-btn ${isDarkText ? 'dark' : ''}" data-act="open-habit" data-id="${h.id}">${peekDetailTxt}</button>
             </div>
@@ -610,13 +612,13 @@ function heatmap(h, editable, weeks = 15) {
   let cells = '';
   for (let i = 0; i < weeks * 7; i++) {
     const d = addDays(start, i), k = dkey(d);
-    let bg = 'transparent', attrs = '';
+    let bg = d <= now ? rgba(fg, 0.12) : rgba(fg, 0.05), attrs = '';
     if (d <= now && d >= created) {
-      if (!A.isScheduled(h, d)) bg = rgba(fg, 0.06);
+      if (!A.isScheduled(h, d)) bg = rgba(fg, 0.08);
       else {
         const cnt = getCount(h.id, k), tgt = h.target || 1;
         const done = A.isDoneOrFrozen(h, d);
-        bg = rgba(fg, done ? 1 : cnt > 0 ? 0.5 : 0.2);
+        bg = rgba(fg, done ? 1 : cnt > 0 ? 0.55 : 0.24);
         if (editable) attrs = `data-act="toggle-day" data-id="${h.id}" data-k="${k}"`;
       }
     }
@@ -2009,7 +2011,11 @@ function openOnboarding({ mode = 'new' } = {}) {
 
   const bmiLabel = (key) => t({ under: 'ob.bmiUnder', normal: 'ob.bmiNormal', over: 'ob.bmiOver', obese: 'ob.bmiObese' }[key] || 'ob.bmiNormal');
 
-  const draw = () => {
+  let lastObStep = -1;
+  const draw = (preserveScroll = false) => {
+    const prevScroll = preserveScroll ? (root.querySelector('.ob-screen')?.scrollTop || 0) : 0;
+    const stepChanged = step !== lastObStep;
+    lastObStep = step;
     const lang = getLang();
     const diag = step >= 3 ? diagnoseProfile(draft, lang) : null;
     if (step === 3 && !draft.selectedRoadmapId && diag) syncSelectedRoadmap(diag);
@@ -2175,9 +2181,10 @@ function openOnboarding({ mode = 'new' } = {}) {
         <section class="card white">
           ${diag.domainScores.map((ds, i) => {
             const c = CATS[ds.id] || CATS.health;
+            const barBg = ds.id === 'work' ? 'var(--ink)' : c.bg;
             return `<div class="${i > 0 ? 'mt-s' : ''}">
               <div class="row between xs b"><span>${esc(catLabel(ds.id))}</span><span>${ds.matchPct}%</span></div>
-              <div class="dom-bar"><i style="width:${ds.matchPct}%;background:${c.bg}"></i></div>
+              <div class="dom-bar"><i style="width:${ds.matchPct}%;background:${barBg}"></i></div>
             </div>`;
           }).join('')}
         </section>
@@ -2196,7 +2203,7 @@ function openOnboarding({ mode = 'new' } = {}) {
                 </div>
               </div>
               <div class="h3 mt-s">${esc(rec.roadmap.title)}</div>
-              <div class="xs b mt-xs" style="color:var(--violet)">${esc(rec.reason)}</div>
+              <div class="xs b mt-xs" style="color:var(--accent-txt)">${esc(rec.reason)}</div>
               <div class="xs muted mt-xs">${t('rm.meta', { days: rec.roadmap.days, ms: rec.roadmap.milestones.length, hs: rec.roadmap.habits.length })}</div>
               <div class="reveal ${sel ? 'open' : ''}">
                 <div class="reveal-inner">
@@ -2284,8 +2291,8 @@ function openOnboarding({ mode = 'new' } = {}) {
         <button type="button" id="ob-finish" class="btn mt-l">${t('ob.finishBtn')}</button>`;
     }
 
-    root.innerHTML = `<div class="ob-screen"><div class="ob-inner anim-in">${topHtml}${bodyHtml}</div></div>`;
-    root.querySelector('.ob-screen').scrollTop = 0;
+    root.innerHTML = `<div class="ob-screen"><div class="ob-inner ${stepChanged ? 'anim-in' : ''}">${topHtml}${bodyHtml}</div></div>`;
+    root.querySelector('.ob-screen').scrollTop = preserveScroll ? prevScroll : 0;
 
     // Wire common header controls
     $('#ob-lang', root)?.addEventListener('click', () => {
@@ -2295,7 +2302,7 @@ function openOnboarding({ mode = 'new' } = {}) {
         draft.setupHabits = [];
         syncSelectedRoadmap(d2);
       }
-      draw();
+      draw(true);
     });
     $('#ob-back', root)?.addEventListener('click', () => { step = Math.max(isRedo ? 2 : 1, step - 1); draw(); });
     $('#ob-close', root)?.addEventListener('click', () => { closeOnboardingRoot(); render(); });
@@ -2365,9 +2372,9 @@ function openOnboarding({ mode = 'new' } = {}) {
         draft.selectedDomainId = domId;
         draft.selectedRoadmapId = rmId;
         syncSelectedRoadmap(diag);
-        draw();
+        draw(true);
       }));
-      $('#ob-toggle-all', root).addEventListener('click', () => { showAllRoadmaps = !showAllRoadmaps; draw(); });
+      $('#ob-toggle-all', root).addEventListener('click', () => { showAllRoadmaps = !showAllRoadmaps; draw(true); });
       $('#ob-s3-next', root).addEventListener('click', () => {
         syncSelectedRoadmap(diag);
         step = 4; draw();

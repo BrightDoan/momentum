@@ -2,13 +2,14 @@
   --bg: #F4F1E8; --surface: #ffffff; --ink: #151515; --muted: #7a776f; --line: #E2DDCF;
   --pill-bg: #F4F1E8; --dark-card: #151515; --dark-card-fg: #ffffff;
   --bar-empty: #e5e1d6; --grabber: #cfc9bb;
-  --violet: #6C4CF1; --yellow: #FFC93C; --lime: #C5DC6E; --coral: #E0524A;
+  --violet: #6C4CF1; --yellow: #FFC93C; --lime: #C5DC6E; --coral: #E0524A; --accent-txt: #6C4CF1;
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
 }
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg: #111113; --surface: #1E1E22; --ink: #F4F1E8; --muted: #9E9B93; --line: #2E2E34;
   --pill-bg: #2A2A30; --dark-card: #24242A; --dark-card-fg: #F4F1E8;
-  --bar-empty: #2E2E34; --grabber: #4A4A52;
+  --bar-empty: #2E2E34; --grabber: #4A4A52; --accent-txt: #B6A4FF;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--ink);
@@ -264,18 +265,30 @@ button:active { transform: scale(.94); }
 .reveal-inner { overflow: hidden; }
 .chev { display: inline-block; transition: transform .28s var(--ease-out); font-weight: 800; }
 .open > .chev, .is-open .chev { transform: rotate(180deg); }
-.peek-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 12px;
+.stack > .swipe-wrap .card.is-open { padding-bottom: 46px; }
+.stack > .swipe-wrap:last-child .card.is-open { padding-bottom: 20px; }
+.peek-bar { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding-top: 12px;
   border-top: 1px solid rgba(127,127,127,.28); }
-.peek-btn { padding: 8px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; background: rgba(255,255,255,.22); color: inherit; }
+.peek-actions { display: flex; gap: 8px; }
+.peek-btn { flex: 1; padding: 9px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; white-space: nowrap; text-align: center;
+  background: rgba(255,255,255,.22); color: inherit; }
 .peek-btn.dark { background: rgba(0,0,0,.14); }
-.peek-7d { display: flex; gap: 4px; margin-top: 8px; }
-.peek-7d i { width: 10px; height: 10px; border-radius: 3px; background: currentColor; opacity: .22; display: block; }
+.peek-7d { display: flex; gap: 5px; margin-top: 6px; }
+.peek-7d i { width: 11px; height: 11px; border-radius: 3px; background: currentColor; opacity: .25; display: block; }
 .peek-7d i.on { opacity: 1; }
 
 /* Draggable bottom sheet */
 .sheet.dragging { transition: none !important; }
-.grabber { cursor: grab; transition: width .2s ease, background .2s ease; }
+.grabber { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+  transition: width .2s ease, background .2s ease; }
+.sheet-head { touch-action: none; user-select: none; -webkit-user-select: none; }
 .sheet.dragging .grabber { width: 54px; background: var(--ink); }
+
+/* v2.8 Grid & scroll-fade polish */
+.ob-pain-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.ob-pain-grid button { width: 100%; line-height: 1.3; }
+.chips:not(.wrap) { -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+  mask-image: linear-gradient(to right, #000 88%, transparent 100%); padding-right: 20px; }
 
 /* Confetti micro-burst */
 .burst-dot { position: fixed; width: 8px; height: 8px; border-radius: 50%; pointer-events: none; z-index: 80;
