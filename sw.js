@@ -1,5 +1,5 @@
 // Service worker: cache app để chạy offline. Đổi VERSION mỗi lần cập nhật code.
-const VERSION = 'momentum-v2.8.1';
+const VERSION = 'momentum-v3.0.0';
 const ASSETS = [
   './', './index.html', './css/style.css', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/i18n.js', './js/analytics.js', './js/quotes.js', './js/sample.js', './js/photos.js', './js/roadmaps.js', './js/onboarding.js',
@@ -16,17 +16,20 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-// Network-first: luôn tải bản mới đồng bộ khi có mạng, rớt về cache khi offline.
+// Cache-first cho toàn bộ bundle cùng phiên bản (mở siêu nhanh cả khi mạng yếu),
+// bản mới sẽ cài đặt đồng bộ qua VERSION và bật banner "Đã có bản mới · Tải lại".
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(caches.open(VERSION).then(async cache => {
+    const cached = await cache.match(req, { ignoreSearch: true });
+    if (cached) return cached;
     try {
       const res = await fetch(req);
       if (res && res.ok) cache.put(req, res.clone());
       return res;
     } catch {
-      return cache.match(req, { ignoreSearch: true });
+      return cached;
     }
   }));
 });

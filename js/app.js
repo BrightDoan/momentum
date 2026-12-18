@@ -1,4 +1,4 @@
-import { state, save, replaceState, resetState, CATS, BAD, AVATAR_COLORS, dkey, parseKey, addDays, today, uid, getCount, setCount, freezeDay, setMissReason, getUsers, hasUsers, getActiveUser, getActiveUserId, needsOnboarding, switchUser, createUser, deleteUser, updateActiveUserMeta, getUserHabitCount } from './store.js';
+import { state, save, replaceState, resetState, CATS, BAD, AVATAR_COLORS, dkey, parseKey, addDays, today, uid, getCount, setCount, freezeDay, setMissReason, getUsers, hasUsers, getActiveUser, getActiveUserId, needsOnboarding, switchUser, createUser, deleteUser, updateActiveUserMeta, getUserHabitCount, userHasPin, setUserPin, verifyUserPin, validateAndMigrateBackup, onStorageError, storageWarning } from './store.js';
 import * as A from './analytics.js';
 import * as P from './photos.js';
 import { getDomains } from './roadmaps.js';
@@ -171,25 +171,52 @@ const effectiveTarget = (h, k = dkey()) => {
   return (isLowEnergy(k) && base > 1) ? Math.max(1, Math.ceil(base / 2)) : base;
 };
 
-/* ================= Theme ================= */
-const getTheme = () => (state.profile && state.profile.theme === 'dark') ? 'dark' : 'light';
-function applyTheme() {
+/* ================= Theme (auto / light / dark) ================= */
+const sysDarkMQ = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+const getTheme = () => {
+  const th = state.profile && state.profile.theme;
+  return (th === 'dark' || th === 'light' || th === 'auto') ? th : 'auto';
+};
+const resolvedTheme = () => {
   const th = getTheme();
+  return th === 'auto' ? (sysDarkMQ && sysDarkMQ.matches ? 'dark' : 'light') : th;
+};
+function applyTheme() {
+  const th = resolvedTheme();
   document.documentElement.dataset.theme = th;
   const meta = $('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', th === 'dark' ? '#111113' : '#F4F1E8');
 }
 function setTheme(th) {
-  state.profile.theme = th === 'dark' ? 'dark' : 'light';
+  state.profile.theme = (th === 'dark' || th === 'light' || th === 'auto') ? th : 'auto';
   save();
   applyTheme();
 }
+if (sysDarkMQ && sysDarkMQ.addEventListener) {
+  sysDarkMQ.addEventListener('change', () => { if (getTheme() === 'auto') applyTheme(); });
+}
 
-/* ================= Toast ================= */
+/* ================= Toast (có hỗ trợ Hoàn tác / Undo) ================= */
 let toastTimer;
-function toast(msg) {
-  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+let swUpdateReady = false;
+let pwaBannerDismissed = false;
+let deferredInstallPrompt = null;
+function toast(msg, undoFn = null) {
+  const el = $('#toast');
+  el.innerHTML = undoFn
+    ? `<span>${esc(msg)}</span><button type="button" class="toast-undo" id="toast-undo-btn">${t('toast.undo')}</button>`
+    : esc(msg);
+  if (undoFn) {
+    $('#toast-undo-btn', el)?.addEventListener('click', () => {
+      clearTimeout(toastTimer);
+      el.classList.remove('show');
+      undoFn();
+      toast(t('toast.undone'));
+    });
+  }
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), undoFn ? 4200 : 2400);
 }
 
 /* ================= Bottom sheet ================= */
@@ -250,8 +277,11 @@ function syncChrome() {
   const nav = $('#nav');
   if (nav) nav.setAttribute('aria-label', t('nav.label'));
   $$('#nav button').forEach(b => {
+    const lbl = t(`nav.${b.dataset.tab}`);
     b.classList.toggle('act', b.dataset.tab === tab);
-    b.setAttribute('aria-label', t(`nav.${b.dataset.tab}`));
+    b.setAttribute('aria-label', lbl);
+    const sp = b.querySelector('span');
+    if (sp) sp.textContent = lbl;
   });
 }
 
@@ -333,6 +363,15 @@ function viewToday() {
     <h1 class="h1" style="font-size:32px">${t('today.h1')}</h1>
     ${hs.length ? `<div class="right"><div class="big" style="font-size:30px">${done}/${hs.length}</div><div class="muted xs">${t('today.done')}</div></div>` : ''}
   </div>
+
+  ${storageWarning ? `<div class="sys-banner warn"><span>${t('sys.storageFull')}</span><button type="button" data-act="export">${t('sys.backupNow')}</button></div>` : ''}
+  ${swUpdateReady ? `<div class="sys-banner info"><span>${t('sys.updateReady')}</span><button type="button" data-act="reload-app">${t('sys.reload')}</button></div>` : ''}
+  ${(!pwaBannerDismissed && typeof window !== 'undefined' && !window.matchMedia('(display-mode: standalone)').matches && !window.navigator.standalone)
+    ? `<div class="sys-banner" style="background:var(--surface);border:1.5px solid var(--line);color:var(--ink)">
+        <span class="xs grow">${t('pwa.banner')}</span>
+        <button type="button" style="background:var(--ink);color:var(--bg)" data-act="pwa-install">${t('pwa.install')}</button>
+        <button type="button" style="background:transparent;color:var(--muted);padding:4px 6px" data-act="dismiss-pwa" aria-label="Close">✕</button>
+      </div>` : ''}
 
   ${prevWk ? `<section class="card mt-s" style="background:var(--violet);color:#fff">
     <div class="eyebrow">${t('photo.prevBannerEyebrow')}</div>
@@ -769,9 +808,11 @@ function viewMe() {
     <div class="field" style="margin-top:0"><label for="name-input">${t('me.nameLabel')}</label>
       <input id="name-input" class="input" maxlength="30" placeholder="${esc(t('me.namePh'))}" value="${esc(state.profile.name)}"></div>
     <div class="field"><label for="pin-input">${t('user.pinLabel')}</label>
-      <input id="pin-input" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="${esc(t('user.pinPh'))}" value="${esc(getActiveUser().pin || '')}"></div>
+      <input id="pin-input" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="${esc(userHasPin(getActiveUser()) ? t('pin.hasPin') : t('pin.setPh'))}" value="">
+      <div class="xs muted mt-xs">${t('pin.note')}</div></div>
     <div class="field"><label>${t('me.themeLabel')}</label>
       <div class="seg" style="background:var(--pill-bg)">
+        <button type="button" data-act="set-theme" data-v="auto" class="${theme === 'auto' ? 'on' : ''}">${t('me.themeAuto')}</button>
         <button type="button" data-act="set-theme" data-v="light" class="${theme === 'light' ? 'on' : ''}">${t('me.themeLight')}</button>
         <button type="button" data-act="set-theme" data-v="dark" class="${theme === 'dark' ? 'on' : ''}">${t('me.themeDark')}</button>
       </div>
@@ -804,6 +845,7 @@ function viewMe() {
   <section class="card white">
     <button class="check-row" style="padding-left:0" data-act="open-users"><span class="grow b">${t('user.row', { n: getUsers().length })}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-roadmaps"><span class="grow b">${t('rm.btn')}</span>›</button>
+    <button class="check-row" style="padding-left:0" data-act="export-ics"><span class="grow b">${t('me.icsBtn')}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-recap" data-wk="${P.weekId(today())}"><span class="grow b">${t('photo.recapTitle')} (${cachedPhotos.filter(p => p.weekId === P.weekId(today())).length})</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-challenges"><span class="grow b">${t('chal.btn')}</span>›</button>
     <button class="check-row" style="padding-left:0" data-act="open-journals"><span class="grow b">${t('me.journalHistory', { n: jCount })}</span>›</button>
@@ -1367,25 +1409,71 @@ function setToday(id, v) {
 }
 
 async function exportData() {
-  const json = JSON.stringify(state, null, 2);
+  let photos = [];
+  try { photos = await P.getAllPhotos(getActiveUserId()); } catch {}
+  const payload = { ...state, _photos: photos, _exportedAt: new Date().toISOString(), _appVersion: '3.0.0' };
+  const json = JSON.stringify(payload, null, 2);
   const name = `momentum-backup-${dkey()}.json`;
   const file = new File([json], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'Momentum backup' }); return; }
+    try { await navigator.share({ files: [file], title: 'Momentum backup' }); toast(t('backup.exported', { h: state.habits.length, g: state.goals.length, p: photos.length })); return; }
     catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(t('backup.exported', { h: state.habits.length, g: state.goals.length, p: photos.length }));
+}
+
+function exportRemindersICS() {
+  const timed = A.activeHabits().filter(h => h.time && /^\d{2}:\d{2}$/.test(h.time));
+  if (!timed.length) return toast(t('me.icsEmpty'));
+  const icsDays = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+  const now = today();
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Momentum//Habits v3.0//VI', 'CALSCALE:GREGORIAN'];
+  for (const h of timed) {
+    const [hh, mm] = h.time.split(':');
+    const byday = (h.days && h.days.length && h.days.length < 7) ? `;BYDAY=${h.days.map(d => icsDays[d]).join(',')}` : '';
+    const sum = h.name.replace(/[,;\\]/g, ' ');
+    const desc = (h.minVersion ? `${t('energy.minPrefix')}${h.minVersion}` : 'Momentum').replace(/[,;\\]/g, ' ');
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:momentum-${h.id}@local`,
+      `DTSTART:${stamp}T${hh}${mm}00`,
+      `DTEND:${stamp}T${hh}${String(Math.min(59, Number(mm) + 15)).padStart(2, '0')}00`,
+      `RRULE:FREQ=WEEKLY${byday}`,
+      `SUMMARY:Momentum: ${sum}`,
+      `DESCRIPTION:${desc}`,
+      'BEGIN:VALARM', 'TRIGGER:-PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${sum}`, 'END:VALARM',
+      'END:VEVENT'
+    );
+  }
+  lines.push('END:VCALENDAR');
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'momentum-reminders.ics'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast(t('me.icsDone'));
 }
 
 $('#import-file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
-    const data = JSON.parse(await f.text());
-    if (!data || !Array.isArray(data.habits) || !Array.isArray(data.goals)) throw new Error('bad');
-    if (!confirm(t('confirm.import', { h: data.habits.length, g: data.goals.length }))) return;
-    replaceState(data); render(); toast(t('toast.imported'));
+    const raw = JSON.parse(await f.text());
+    const res = validateAndMigrateBackup(raw);
+    if (!res.ok) throw new Error('invalid');
+    if (!confirm(t('backup.confirmImport', { h: res.state.habits.length, g: res.state.goals.length, p: res.photos.length }))) return;
+    replaceState(res.state);
+    if (res.photos.length) {
+      const uidCur = getActiveUserId();
+      try {
+        await P.clearAllPhotos(uidCur);
+        for (const p of res.photos) await P.savePhoto({ ...p, userId: uidCur });
+      } catch {}
+    }
+    loadPhotos();
+    toast(t('toast.imported'));
   } catch { toast(t('toast.invalidFile')); }
 });
 
@@ -1394,7 +1482,26 @@ const actions = {
   'close-sheet': () => closeSheet(),
   'set-lang': el => { setLang(el.dataset.v); render(); toast(t(el.dataset.v === 'en' ? 'toast.langEn' : 'toast.langVi')); },
   'toggle-lang': () => { const next = getLang() === 'en' ? 'vi' : 'en'; setLang(next); render(); toast(t(next === 'en' ? 'toast.langEn' : 'toast.langVi')); },
-  'set-theme': el => { setTheme(el.dataset.v); render(); toast(t(el.dataset.v === 'dark' ? 'toast.themeDark' : 'toast.themeLight')); },
+  'set-theme': el => {
+    setTheme(el.dataset.v); render();
+    const k = el.dataset.v === 'dark' ? 'toast.themeDark' : (el.dataset.v === 'auto' ? 'toast.themeAuto' : 'toast.themeLight');
+    toast(t(k));
+  },
+  'export-ics': () => exportRemindersICS(),
+  'reload-app': () => window.location.reload(),
+  'dismiss-pwa': () => { pwaBannerDismissed = true; render(); },
+  'pwa-install': async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      deferredInstallPrompt = null;
+      pwaBannerDismissed = true;
+      render();
+    } else {
+      tab = 'me'; render();
+      const btn = $('[data-act="toggle-reveal"]');
+      if (btn) { btn.click(); btn.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    }
+  },
   'set-energy': el => { state.energy ||= {}; state.energy[dkey()] = el.dataset.v; save(); render(); },
   'open-sos': el => openSOS(el.dataset.id),
   'sos-win': () => { state.sosWins = (state.sosWins || 0) + 1; save(); closeSheet(); render(); burst(); toast(t('sos.toast')); },
@@ -1465,10 +1572,10 @@ const actions = {
   'switch-user': el => {
     const target = getUsers().find(u => u.id === el.dataset.id);
     if (!target || target.id === getActiveUserId()) return;
-    if (target.pin) {
-      const entered = prompt(t('user.enterPin', { name: target.name }));
-      if (entered === null) return;
-      if (entered.trim() !== target.pin) return toast(t('user.wrongPin'));
+    if (userHasPin(target)) {
+      closeSheet();
+      openPinLockScreen({ targetUserId: target.id });
+      return;
     }
     switchUser(target.id);
     dashHabit = null; todayTag = '';
@@ -1496,7 +1603,13 @@ const actions = {
   'check': el => {
     const h = findHabit(el.dataset.id), k = dkey(), cnt = getCount(h.id, k), tgt = effectiveTarget(h, k);
     if (tgt > 12) return openHabit(h.id);
-    if (cnt >= tgt) { setToday(h.id, 0); render(); return; }
+    if (cnt >= tgt) {
+      const prev = cnt;
+      setToday(h.id, 0);
+      render();
+      toast(h.name, () => { setCount(h.id, k, prev); render(); });
+      return;
+    }
     if (cnt + 1 >= tgt) return openProofSheet(h.id, tgt);
     setToday(h.id, cnt + 1); render();
   },
@@ -1698,7 +1811,7 @@ function openUsersSheet() {
           <button type="button" class="row gap grow" style="text-align:left" data-act="switch-user" data-id="${u.id}">
             <div class="avatar" style="width:38px;height:38px;font-size:15px;background:${esc(u.color || '#6C4CF1')}">${esc((u.name || 'U')[0].toUpperCase())}</div>
             <div class="grow">
-              <div class="b sm">${esc(u.name)} ${u.pin ? `<span class="tag" style="font-size:10px;padding:2px 6px;margin-left:4px">${t('user.pinTag')}</span>` : ''}</div>
+              <div class="b sm">${esc(u.name)} ${userHasPin(u) ? `<span class="tag" style="font-size:10px;padding:2px 6px;margin-left:4px">${t('user.pinTag')}</span>` : ''}</div>
               <div class="xs muted">${t('user.habitsCount', { n: cnt })}</div>
             </div>
           </button>
@@ -1727,13 +1840,13 @@ function openUsersSheet() {
         x.style.borderColor = x === b ? 'var(--ink)' : 'transparent';
       });
     });
-    $('#uf', s).addEventListener('submit', e => {
+    $('#uf', s).addEventListener('submit', async e => {
       e.preventDefault();
       const f = e.target;
       const name = f.name.value.trim(); if (!name) return;
       const col = choice(s, 'ucolor') || AVATAR_COLORS[0];
       const pin = f.pin.value.replace(/\D/g, '').slice(0, 4);
-      const u = createUser(name, col, pin, { onboardingDone: true });
+      const u = await createUser(name, col, pin, { onboardingDone: true });
       dashHabit = null; todayTag = '';
       closeSheet();
       loadPhotos();
@@ -1922,8 +2035,10 @@ function openLazyRescue() {
   });
 }
 
-/* ================= Full-Screen PIN Lock Gate & 4-Step First-Run Onboarding (v2.5) ================= */
+/* ================= Full-Screen PIN Lock Gate & 4-Step First-Run Onboarding (v3.0) ================= */
 let sessionUnlocked = false;
+let pinFailCount = 0;
+let pinLockUntil = 0;
 
 function closeOnboardingRoot() {
   const root = $('#onboarding-root');
@@ -1931,15 +2046,19 @@ function closeOnboardingRoot() {
   document.body.classList.remove('lock');
 }
 
-function openPinLockScreen() {
-  const u = getActiveUser();
-  if (!u || !u.pin) { sessionUnlocked = true; closeOnboardingRoot(); render(); loadPhotos(); return; }
+function openPinLockScreen({ targetUserId = null } = {}) {
+  const users = getUsers();
+  const isSwitch = !!(targetUserId && targetUserId !== getActiveUserId());
+  const u = targetUserId ? users.find(x => x.id === targetUserId) : getActiveUser();
+  if (!u || !userHasPin(u)) {
+    if (isSwitch) switchUser(u.id);
+    sessionUnlocked = true; closeOnboardingRoot(); render(); loadPhotos(); return;
+  }
   const root = $('#onboarding-root');
   document.body.classList.add('lock');
-  const users = getUsers();
-  root.innerHTML = `<div class="ob-screen"><div class="ob-inner">
+  root.innerHTML = `<div class="ob-screen"><div class="ob-inner anim-in">
     <div class="row between mt-s">
-      <div class="eyebrow muted">Momentum</div>
+      ${isSwitch ? `<button type="button" id="lock-cancel" class="sm b" style="padding:4px 0">${t('ob.back')}</button>` : `<div class="eyebrow muted">Momentum</div>`}
       <button type="button" id="lock-lang" class="icon-btn xs">${getLang() === 'en' ? 'VI' : 'EN'}</button>
     </div>
     <section class="card white mt-l center" style="padding:28px 20px">
@@ -1951,14 +2070,15 @@ function openPinLockScreen() {
         <input id="lock-pin" class="input center" style="font-size:24px;letter-spacing:10px;font-weight:800" type="password" inputmode="numeric" maxlength="4" autocomplete="one-time-code" autofocus>
         <button type="submit" class="btn mt">${t('ob.unlockBtn')}</button>
       </form>
+      <div class="xs muted mt-s">${t('pin.note')}</div>
     </section>
-    ${users.length > 1 ? `<div class="section-title mt-l">${t('ob.switchOther')}</div>
+    ${!isSwitch && users.length > 1 ? `<div class="section-title mt-l">${t('ob.switchOther')}</div>
       <div class="card white">${users.filter(x => x.id !== u.id).map(x => `
         <button type="button" class="check-row" data-lock-sw="${x.id}" style="padding-left:0">
           <div class="avatar" style="width:34px;height:34px;font-size:14px;background:${esc(x.color || '#6C4CF1')}">${esc((x.name || 'U')[0].toUpperCase())}</div>
           <span class="grow b sm" style="margin-left:10px">${esc(x.name)}</span>›
         </button>`).join('')}</div>` : ''}
-    <button type="button" id="lock-new" class="btn ghost mt" style="border:1.5px solid var(--line)">${t('ob.createNewLink')}</button>
+    ${!isSwitch ? `<button type="button" id="lock-new" class="btn ghost mt" style="border:1.5px solid var(--line)">${t('ob.createNewLink')}</button>` : ''}
   </div></div>`;
 
   const inp = $('#lock-pin', root);
@@ -1968,25 +2088,45 @@ function openPinLockScreen() {
     inp.value = v;
     dots.forEach((d, i) => d.classList.toggle('on', i < v.length));
   };
-  const tryUnlock = () => {
-    if (inp.value === u.pin) {
+  const tryUnlock = async () => {
+    const nowMs = Date.now();
+    if (nowMs < pinLockUntil) {
+      toast(t('pin.locked', { s: Math.ceil((pinLockUntil - nowMs) / 1000) }));
+      inp.value = ''; syncDots(); return;
+    }
+    const ok = await verifyUserPin(u, inp.value);
+    if (ok) {
+      pinFailCount = 0; pinLockUntil = 0;
+      if (isSwitch) {
+        switchUser(u.id);
+        dashHabit = null; todayTag = '';
+        toast(t('user.switched', { name: u.name }));
+      }
       sessionUnlocked = true;
       closeOnboardingRoot();
       render(); loadPhotos();
     } else {
-      toast(t('user.wrongPin'));
+      pinFailCount++;
+      if (pinFailCount >= 5) {
+        pinLockUntil = Date.now() + 30000;
+        pinFailCount = 0;
+        toast(t('pin.locked', { s: 30 }));
+      } else {
+        toast(t('user.wrongPin'));
+      }
       inp.value = ''; syncDots(); inp.focus();
     }
   };
   inp.addEventListener('input', () => { syncDots(); if (inp.value.length === 4) tryUnlock(); });
   $('#lock-form', root).addEventListener('submit', e => { e.preventDefault(); tryUnlock(); });
-  $('#lock-lang', root).addEventListener('click', () => { setLang(getLang() === 'en' ? 'vi' : 'en'); openPinLockScreen(); });
+  $('#lock-cancel', root)?.addEventListener('click', () => { closeOnboardingRoot(); render(); });
+  $('#lock-lang', root).addEventListener('click', () => { setLang(getLang() === 'en' ? 'vi' : 'en'); openPinLockScreen({ targetUserId }); });
   $$('[data-lock-sw]', root).forEach(b => b.addEventListener('click', () => {
-    switchUser(b.dataset.lockSw);
-    if (getActiveUser().pin) openPinLockScreen();
-    else { sessionUnlocked = true; closeOnboardingRoot(); render(); loadPhotos(); }
+    const nxt = users.find(x => x.id === b.dataset.lockSw);
+    if (nxt && userHasPin(nxt)) openPinLockScreen({ targetUserId: nxt.id });
+    else { switchUser(b.dataset.lockSw); sessionUnlocked = true; closeOnboardingRoot(); render(); loadPhotos(); }
   }));
-  $('#lock-new', root).addEventListener('click', () => openOnboarding({ mode: 'new' }));
+  $('#lock-new', root)?.addEventListener('click', () => openOnboarding({ mode: 'new' }));
 }
 
 function openOnboarding({ mode = 'new' } = {}) {
@@ -2437,7 +2577,7 @@ function openOnboarding({ mode = 'new' } = {}) {
       $$('[data-ob-htime]', root).forEach(ti => ti.addEventListener('change', () => {
         draft.setupHabits[parseInt(ti.dataset.obHtime, 10)].time = ti.value;
       }));
-      $('#ob-finish', root).addEventListener('click', () => {
+      $('#ob-finish', root).addEventListener('click', async () => {
         const bioPayload = {
           age: draft.age, gender: draft.gender, height: draft.height, weight: draft.weight,
           sleepHours: draft.sleepHours, bedtime: draft.bedtime, activity: draft.activity,
@@ -2445,7 +2585,7 @@ function openOnboarding({ mode = 'new' } = {}) {
           updatedAt: dkey(),
         };
         if (!isRedo) {
-          createUser(draft.name, draft.color, draft.pin, {
+          await createUser(draft.name, draft.color, draft.pin, {
             lang: getLang(), theme: draft.theme, onboardingDone: true, bio: bioPayload,
           });
         } else {
@@ -2502,7 +2642,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const fn = actions[el.dataset.act]; if (fn) { e.preventDefault(); fn(el, e); }
 });
-document.addEventListener('change', e => {
+document.addEventListener('change', async e => {
   if (e.target.id === 'name-input') {
     const nm = e.target.value.trim();
     state.profile.name = nm;
@@ -2510,8 +2650,10 @@ document.addEventListener('change', e => {
     save(); toast(t('toast.nameSaved'));
   } else if (e.target.id === 'pin-input') {
     const pin = e.target.value.replace(/\D/g, '').slice(0, 4);
-    e.target.value = pin;
-    updateActiveUserMeta({ pin });
+    if (pin.length > 0 && pin.length < 4) return toast(t('ob.pinErrLen'));
+    await setUserPin(getActiveUserId(), pin);
+    e.target.value = '';
+    render();
     toast(t(pin ? 'user.pinSaved' : 'user.pinRemoved'));
   }
 });
@@ -2522,17 +2664,41 @@ document.addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && dkey() !== lastDay) { lastDay = dkey(); loadPhotos(); }
 });
+// Tự động cập nhật khi để app mở xuyên qua nửa đêm
+setInterval(() => {
+  if (dkey() !== lastDay) { lastDay = dkey(); loadPhotos(); }
+}, 60000);
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  render();
+});
+onStorageError(() => { render(); });
 
 /* ================= Khởi động ================= */
 syncChrome();
 if (needsOnboarding()) {
   openOnboarding({ mode: 'new' });
-} else if (getActiveUser().pin && !sessionUnlocked) {
+} else if (userHasPin(getActiveUser()) && !sessionUnlocked) {
   openPinLockScreen();
 } else {
   sessionUnlocked = true;
   render();
   loadPhotos();
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').then(reg => {
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      if (!nw) return;
+      nw.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+          swUpdateReady = true;
+          render();
+        }
+      });
+    });
+  }).catch(() => {});
+}
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
