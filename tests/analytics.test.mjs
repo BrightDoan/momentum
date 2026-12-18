@@ -74,3 +74,27 @@ test('analytics currentStreak, bestStreak, and Streak Freeze protection', async 
   assert.equal(A.longestStreak(h), 4);
   assert.ok(A.momentumScore() > 0);
 });
+
+test('weeklyProgress tracks flexible N-times/week habits and moodEnergyStats correlates completion', async () => {
+  await store.createUser('WeeklyTester', '#6C4CF1', '2222', { onboardingDone: true });
+  const now = store.today();
+  const wk = {
+    id: 'h_gym', name: 'Tập gym', kind: 'good', cat: 'health',
+    days: [0, 1, 2, 3, 4, 5, 6], weeklyTarget: 3, target: 1, unit: '',
+    created: store.dkey(store.addDays(now, -7)), archived: false,
+  };
+  store.state.habits.push(wk);
+  store.setCount(wk.id, store.dkey(now), 1);
+  store.state.moods[store.dkey(now)] = 5;
+  store.state.energy[store.dkey(now)] = 'high';
+
+  const wp = A.weeklyProgress(wk, now);
+  assert.equal(wp.target, 3);
+  assert.equal(wp.done, 1);
+  assert.equal(wp.met, false);
+
+  const me = A.moodEnergyStats(30);
+  assert.equal(me.hasAny, true);
+  assert.equal(me.goodMood, 100);
+  assert.equal(me.highE, 100);
+});

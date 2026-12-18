@@ -7,9 +7,49 @@ const pct = v => Math.round(v * 100);
 
 export const activeHabits = () => state.habits.filter(h => !h.archived);
 export const createdDate = h => parseKey(h.created);
-export const isScheduled = (h, d) => d >= createdDate(h) && h.days.includes(d.getDay());
+export const isScheduled = (h, d) => d >= createdDate(h) && (h.weeklyTarget > 0 ? true : h.days.includes(d.getDay()));
 export const isDone = (h, d) => getCount(h.id, dkey(d)) >= (h.target || 1);
 export const isDoneOrFrozen = (h, d) => isDone(h, d) || isFrozenDay(h.id, dkey(d));
+
+export function weeklyProgress(h, ref = today()) {
+  const target = h.weeklyTarget > 0 ? h.weeklyTarget : 0;
+  if (!target) return null;
+  const off = (ref.getDay() + 6) % 7; // Thứ 2 = 0
+  const mon = addDays(ref, -off);
+  let done = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(mon, i);
+    if (d <= today() && isDoneOrFrozen(h, d)) done++;
+  }
+  return { done, target, met: done >= target };
+}
+
+export function moodEnergyStats(n = 30) {
+  const now = today();
+  const buckets = { goodMood: [], lowMood: [], highE: [], normE: [], lowE: [] };
+  for (let i = 0; i < n; i++) {
+    const d = addDays(now, -i), k = dkey(d);
+    const r = dayRate(d);
+    if (r === null) continue;
+    const m = state.moods && state.moods[k];
+    if (m >= 4) buckets.goodMood.push(r);
+    else if (m && m <= 2) buckets.lowMood.push(r);
+    const e = state.energy && state.energy[k];
+    if (e === 'high') buckets.highE.push(r);
+    else if (e === 'normal') buckets.normE.push(r);
+    else if (e === 'low') buckets.lowE.push(r);
+  }
+  const avg = arr => arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 100) : null;
+  const res = {
+    goodMood: avg(buckets.goodMood),
+    lowMood: avg(buckets.lowMood),
+    highE: avg(buckets.highE),
+    normE: avg(buckets.normE),
+    lowE: avg(buckets.lowE),
+  };
+  res.hasAny = Object.values(res).some(v => v !== null);
+  return res;
+}
 
 /* ---------- Streak + Vé bảo toàn chuỗi ---------- */
 export function streakFrom(h, d) {

@@ -492,7 +492,10 @@ function habitCard(h) {
   const isPeek = peekHabitId === h.id;
   const isDarkText = c.fg === '#151515';
   const label = (h.kind === 'bad' ? t('habit.badLabel') : catLabel(h.cat)) + (h.time ? ` · ${h.time}` : '');
-  const sub = h.kind === 'bad' ? t('habit.streakBad', { n: st }) : t('habit.streakGood', { n: st });
+  const en = getLang() === 'en';
+  const wp = A.weeklyProgress(h);
+  const wpTxt = wp ? (en ? `${wp.done}/${wp.target} this week${wp.met ? ' ✓' : ''}` : `${wp.done}/${wp.target} tuần này${wp.met ? ' ✓' : ''}`) : '';
+  const sub = (wpTxt ? `${wpTxt} · ` : '') + (h.kind === 'bad' ? t('habit.streakBad', { n: st }) : t('habit.streakGood', { n: st }));
   const minLine = low ? `<div class="xs b mt-xs" style="opacity:.92">${t('energy.minPrefix')}${esc(h.minVersion || t('energy.defaultMin'))}</div>` : '';
   let extra = `<div class="sm mt-xs">${sub}</div>`;
   if (tgt > 1 && tgt <= 12) extra = `<div class="dots">${Array.from({ length: tgt }, (_, i) => `<i class="${i < cnt ? 'on' : ''}"></i>`).join('')}</div><div class="xs op8 mt-xs">${cnt}/${tgt} ${esc(h.unit)} · ${sub}</div>`;
@@ -503,7 +506,6 @@ function habitCard(h) {
     const dk = dkey(addDays(now, i - 6));
     return getCount(h.id, dk) >= (h.target || 1);
   });
-  const en = getLang() === 'en';
   const swCheckTxt = en ? 'Check-in →' : 'Chụp ảnh →';
   const swDetailTxt = h.kind === 'bad' ? '← SOS 90s' : (en ? '← Details' : '← Chi tiết');
   const peekPhotoTxt = en ? 'Snap Photo' : 'Chụp ảnh';
@@ -653,6 +655,27 @@ function viewDash() {
     <div class="row between"><div class="b">${t('dash.mood14')}</div><span class="sm">${mAvg ? MOODS[Math.round(mAvg) - 1] + ' ' + fmtNum(mAvg) + '/5' : `<span class="muted xs">${t('dash.noData')}</span>`}</span></div>
     <div class="bars" style="height:80px;gap:4px">${moodBars}</div>
   </section>
+
+  ${(() => {
+    const me = A.moodEnergyStats(30);
+    if (!me.hasAny) return '';
+    const en = getLang() === 'en';
+    const rows = [
+      me.goodMood !== null ? [en ? 'Good mood (🙂😄)' : 'Tâm trạng tốt (🙂😄)', me.goodMood, '#C5DC6E'] : null,
+      me.lowMood !== null ? [en ? 'Low mood (😞😕)' : 'Tâm trạng chưa ổn (😞😕)', me.lowMood, '#E0524A'] : null,
+      me.highE !== null ? [en ? 'High energy days' : 'Ngày khỏe', me.highE, '#6C4CF1'] : null,
+      me.normE !== null ? [en ? 'Normal days' : 'Ngày bình thường', me.normE, '#8EC5FF'] : null,
+      me.lowE !== null ? [en ? 'Tired / light days' : 'Ngày mệt / mức nhẹ', me.lowE, '#FFC93C'] : null,
+    ].filter(Boolean);
+    return `<section class="card white mt">
+      <div class="b">${en ? 'Mood & Energy Impact (30d)' : 'Tâm trạng & Trạng thái (30 ngày)'}</div>
+      <div class="mt-s">${rows.map(([lbl, val, col], idx) => `
+        <div class="${idx > 0 ? 'mt-s' : ''}">
+          <div class="row between xs b"><span>${lbl}</span><span>${val}%</span></div>
+          <div class="dom-bar"><i style="width:${val}%;background:${col}"></i></div>
+        </div>`).join('')}</div>
+    </section>`;
+  })()}
 
   <section class="card white mt">
     <div class="b">${t('dash.all30')}</div>
@@ -856,6 +879,18 @@ function viewMe() {
     <button class="check-row" style="padding-left:0;color:var(--coral)" data-act="reset"><span class="grow b">${t('me.reset')}</span>›</button>
   </section>
 
+  ${(() => {
+    const lb = state.profile && state.profile.lastBackupAt;
+    const stale = days >= 5 && (!lb || (today() - parseKey(lb)) / 86400000 >= 14);
+    if (!stale) return '';
+    return `<section class="card colored mt" style="background:var(--yellow)">
+      <div class="row between gap-s">
+        <div class="sm b">${lang === 'en' ? 'Time for a quick backup (14d+)' : 'Nên sao lưu dữ liệu (trên 14 ngày)'}</div>
+        <button class="btn sm" data-act="export">${t('sys.backupNow')}</button>
+      </div>
+    </section>`;
+  })()}
+
   <section class="card colored mt" style="background:var(--yellow)">
     <button type="button" class="row between" style="width:100%;text-align:left" data-act="toggle-reveal">
       <span class="b sm">${t('me.installSec')}</span>
@@ -868,7 +903,7 @@ function viewMe() {
       </div>
     </div>
   </section>
-  <div class="center xs muted mt-l">${t('me.footer')}</div>`;
+  <div class="center mt-l"><button type="button" class="link xs" data-act="open-changelog">${t('me.footer')}</button></div>`;
 }
 
 /* ================= Sheet: SOS 90 giây (cho thói quen xấu) ================= */
@@ -1214,8 +1249,14 @@ function habitForm(id) {
         <div class="chips wrap" id="tag-chips" data-multi="tags">${existingTags.map(tg => `<button type="button" class="chip ${selectedTags.has(tg) ? 'on' : ''}" data-v="${esc(tg)}">#${esc(tg)}</button>`).join('')}</div>
         <div class="row gap-s mt-s"><input id="custom-tag" class="input" maxlength="20" placeholder="${esc(t('hform.tagsPh'))}"><button type="button" id="add-tag-btn" class="icon-btn solid" aria-label="${esc(t('hform.tagAdd'))}">+</button></div></div>
       <div class="field"><label>${t('hform.repeat')}</label>
-        <div class="chips" data-multi="days" style="justify-content:space-between">${WEEK_ORDER.map(d => `<button type="button" class="chip day ${h.days.includes(d) ? 'on' : ''}" data-v="${d}">${dowShort(d)}</button>`).join('')}</div>
-        <div class="row gap mt-s sm"><button type="button" class="link" data-preset="0,1,2,3,4,5,6">${t('freq.everyday')}</button><button type="button" class="link" data-preset="1,2,3,4,5">${t('freq.weekdays')}</button><button type="button" class="link" data-preset="0,6">${t('freq.weekends')}</button></div></div>
+        <div class="chips wrap" data-group="wquota">
+          <button type="button" class="chip ${!(h.weeklyTarget > 0) ? 'on' : ''}" data-v="0">${en ? 'Specific days' : 'Theo thứ'}</button>
+          ${[2, 3, 4, 5, 6].map(n => `<button type="button" class="chip ${h.weeklyTarget === n ? 'on' : ''}" data-v="${n}">${en ? `${n}x/wk` : `${n} lần/tuần`}</button>`).join('')}
+        </div>
+        <div id="days-picker" style="${h.weeklyTarget > 0 ? 'display:none' : ''}">
+          <div class="chips mt-s" data-multi="days" style="justify-content:space-between">${WEEK_ORDER.map(d => `<button type="button" class="chip day ${h.days.includes(d) ? 'on' : ''}" data-v="${d}">${dowShort(d)}</button>`).join('')}</div>
+          <div class="row gap mt-s sm"><button type="button" class="link" data-preset="0,1,2,3,4,5,6">${t('freq.everyday')}</button><button type="button" class="link" data-preset="1,2,3,4,5">${t('freq.weekdays')}</button><button type="button" class="link" data-preset="0,6">${t('freq.weekends')}</button></div>
+        </div></div>
       <div class="field" id="target-field"><label>${t('hform.target')}</label>
         <div class="row gap-s"><input class="input" name="target" type="number" min="1" max="9999" inputmode="numeric" value="${h.target || 1}" style="flex:1">
         <input class="input" name="unit" maxlength="12" placeholder="${esc(t('hform.unitPh'))}" value="${esc(h.unit || '')}" style="flex:2"></div>
@@ -1225,6 +1266,10 @@ function habitForm(id) {
     </form>`, s => {
     wireChoices(s);
     const form = $('#hf', s);
+    $('[data-group="wquota"]', s).addEventListener('change', () => {
+      const wq = parseInt(choice(s, 'wquota') || '0', 10);
+      $('#days-picker', s).style.display = wq > 0 ? 'none' : '';
+    });
     const syncKind = () => {
       const bad = choice(s, 'kind') === 'bad';
       $('#target-field', s).style.display = bad ? 'none' : '';
@@ -1254,13 +1299,14 @@ function habitForm(id) {
     form.addEventListener('submit', e => {
       e.preventDefault();
       const name = form.name.value.trim();
-      const days = multi(s, 'days').map(Number);
+      const weeklyTarget = parseInt(choice(s, 'wquota') || '0', 10) || 0;
+      const days = weeklyTarget > 0 ? [0, 1, 2, 3, 4, 5, 6] : multi(s, 'days').map(Number);
       if (!name) return toast(t('toast.needName'));
       if (!days.length) return toast(t('toast.needDay'));
       const kind = choice(s, 'kind') || 'good';
       const tags = multi(s, 'tags');
       const data = {
-        name, minVersion: form.minVersion.value.trim(), kind, cat: choice(s, 'cat') || 'health', tags, days,
+        name, minVersion: form.minVersion.value.trim(), kind, cat: choice(s, 'cat') || 'health', tags, days, weeklyTarget,
         target: kind === 'bad' ? 1 : Math.max(1, Math.min(9999, parseInt(form.target.value, 10) || 1)),
         unit: kind === 'bad' ? '' : form.unit.value.trim(), time: form.time.value,
       };
@@ -1409,9 +1455,11 @@ function setToday(id, v) {
 }
 
 async function exportData() {
+  state.profile.lastBackupAt = dkey();
+  save();
   let photos = [];
   try { photos = await P.getAllPhotos(getActiveUserId()); } catch {}
-  const payload = { ...state, _photos: photos, _exportedAt: new Date().toISOString(), _appVersion: '3.0.0' };
+  const payload = { ...state, _photos: photos, _exportedAt: new Date().toISOString(), _appVersion: '3.1.0' };
   const json = JSON.stringify(payload, null, 2);
   const name = `momentum-backup-${dkey()}.json`;
   const file = new File([json], name, { type: 'application/json' });
@@ -1423,6 +1471,30 @@ async function exportData() {
   a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast(t('backup.exported', { h: state.habits.length, g: state.goals.length, p: photos.length }));
+}
+
+function openChangelog() {
+  const en = getLang() === 'en';
+  const items = en ? [
+    ['v3.1', 'Flexible N-times/week habits, 30-day Mood & Energy impact card, 14-day backup reminder, soft block shadows & Changelog.'],
+    ['v3.0', 'Full photo backup + schema validation, SHA-256 PIN lock with 30s lockout, .ics Calendar reminders, Auto system theme, Undo toast & unit tests.'],
+    ['v2.8', '3D flip flashcards for Advice & Daily Quote, improved 15-week heatmap visibility & Dark Mode contrast.'],
+    ['v2.7', 'Swipeable habit cards, drag-to-dismiss bottom sheets, tap-to-reveal peek drawers & confetti bursts.'],
+    ['v2.5', '4-step onboarding (Account + PIN → Body & Lifestyle metrics → Diagnosis → Setup) & 15 deep roadmaps across 5 domains.'],
+  ] : [
+    ['v3.1', 'Thói quen linh hoạt N lần/tuần, biểu đồ tương quan Tâm trạng & Trạng thái (30 ngày), nhắc sao lưu mỗi 14 ngày, đổ bóng nhẹ giữa các khối & Nhật ký phiên bản.'],
+    ['v3.0', 'Sao lưu kèm ảnh Locket + kiểm tra hợp lệ khi Import, hash mã PIN SHA-256 + chống nhập sai, xuất lịch nhắc .ics, giao diện theo hệ thống, Hoàn tác (Undo) & unit test.'],
+    ['v2.8', 'Flashcard lật 3D cho Lời khuyên & Trích dẫn, cải thiện lưới lịch sử 15 tuần & tương phản Dark Mode.'],
+    ['v2.7', 'Kéo thẻ thói quen, kéo xuống đóng bảng, ấn bung mở thẻ & hiệu ứng bắn hạt ăn mừng.'],
+    ['v2.5', 'Luồng khởi tạo 4 bước (Tạo tài khoản & PIN → Nhân trắc học → Chẩn đoán & Đề xuất → Thiết lập) cùng 15 lộ trình chuyên sâu thuộc 5 lĩnh vực.'],
+  ];
+  sheetMode();
+  openSheet(`
+    <div class="sheet-head"><h2 class="h2">${en ? 'What’s New' : 'Nhật ký phiên bản'}</h2><button class="icon-btn" data-act="close-sheet" aria-label="Close">✕</button></div>
+    <div class="mt" style="display:flex;flex-direction:column;gap:10px">
+      ${items.map(([ver, desc]) => `<div class="card white"><span class="tag">${ver}</span><div class="sm mt-s" style="line-height:1.5">${esc(desc)}</div></div>`).join('')}
+    </div>
+  `);
 }
 
 function exportRemindersICS() {
@@ -1488,6 +1560,7 @@ const actions = {
     toast(t(k));
   },
   'export-ics': () => exportRemindersICS(),
+  'open-changelog': () => openChangelog(),
   'reload-app': () => window.location.reload(),
   'dismiss-pwa': () => { pwaBannerDismissed = true; render(); },
   'pwa-install': async () => {
