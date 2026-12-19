@@ -337,6 +337,18 @@ button:active { transform: scale(.94); }
   .burst-dot { display: none !important; }
 }
 
+/* v3.2 Bottom Snackbar Toast (never covers header) & >=44px Touch Targets */
+.toast { top: auto; bottom: calc(var(--sab) + 92px); transform: translate(-50%, 160%); }
+.toast.show { transform: translate(-50%, 0); }
+.icon-btn { width: 44px; height: 44px; }
+.chip { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.energy-inline { padding: 6px; }
+.energy-inline .seg button { min-height: 44px; padding: 10px 6px; font-size: 13px; }
+.seg button { min-height: 44px; }
+.peek-btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.btn.sm { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+
+
 
 
 

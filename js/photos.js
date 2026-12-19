@@ -38,6 +38,16 @@ export async function savePhoto(photo) {
   });
 }
 
+export async function deletePhoto(id) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function getAllPhotos(userId = 'u_default') {
   const db = await openDB();
   return new Promise((resolve, reject) => {

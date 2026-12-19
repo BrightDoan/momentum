@@ -506,7 +506,7 @@ function habitCard(h) {
     const dk = dkey(addDays(now, i - 6));
     return getCount(h.id, dk) >= (h.target || 1);
   });
-  const swCheckTxt = en ? 'Check-in →' : 'Chụp ảnh →';
+  const swCheckTxt = h.requirePhoto ? (en ? 'Photo Check-in →' : 'Chụp ảnh →') : (en ? 'Check-in →' : 'Chấm xong →');
   const swDetailTxt = h.kind === 'bad' ? '← SOS 90s' : (en ? '← Details' : '← Chi tiết');
   const peekPhotoTxt = en ? 'Snap Photo' : 'Chụp ảnh';
   const peekDetailTxt = en ? 'Details ↗' : 'Chi tiết ↗';
@@ -537,7 +537,7 @@ function habitCard(h) {
               <div class="peek-7d">${d7.map(ok => `<i class="${ok ? 'on' : ''}"></i>`).join('')}</div>
             </div>
             <div class="peek-actions">
-              ${!done ? `<button class="peek-btn ${isDarkText ? 'dark' : ''}" data-act="check" data-id="${h.id}">${peekPhotoTxt}</button>` : ''}
+              <button class="peek-btn ${isDarkText ? 'dark' : ''}" data-act="snap-photo" data-id="${h.id}">${peekPhotoTxt}</button>
               <button class="peek-btn ${isDarkText ? 'dark' : ''}" data-act="open-habit" data-id="${h.id}">${peekDetailTxt}</button>
             </div>
           </div>
@@ -581,13 +581,21 @@ function viewDash() {
     <h1 class="h1 mt">${t('dash.h1')}</h1>`;
   if (!hs.length) return head + `<div class="card white mt empty"><div class="h3">${t('dash.emptyTitle')}</div><div class="muted sm mt-s">${t('dash.emptySub')}</div><button class="btn mt" data-act="sample">${t('today.btnSample')}</button></div>`;
 
-  const score = A.momentumScore();
+  const totalCk = A.totalCheckins();
+  const hasData = totalCk > 0;
+  const en = getLang() === 'en';
+  const score = hasData ? A.momentumScore() : 0;
   const r7 = A.overallRate(7), rp = A.overallRate(7, 7);
   const delta = r7 !== null && rp !== null ? Math.round((r7 - rp) * 100) : null;
   const best = Math.max(0, ...hs.map(A.longestStreak));
   const curBest = Math.max(0, ...hs.map(A.currentStreak));
   const r30 = A.overallRate(30);
-  const msg = t(score >= 80 ? 'dash.msg80' : score >= 60 ? 'dash.msg60' : score >= 40 ? 'dash.msg40' : 'dash.msg0');
+  const msg = hasData
+    ? t(score >= 80 ? 'dash.msg80' : score >= 60 ? 'dash.msg60' : score >= 40 ? 'dash.msg40' : 'dash.msg0')
+    : (en ? 'Complete your first check-in' : 'Hoàn thành check-in đầu tiên');
+  const scoreSub = hasData
+    ? (delta === null ? t('dash.rate7', { v: pct(r7) }) : t('dash.vsLast', { arrow: delta >= 0 ? '▲' : '▼', n: Math.abs(delta) }))
+    : (en ? 'Check in 1 habit to unlock your score & charts.' : 'Chấm 1 thói quen để mở khóa biểu đồ & điểm Momentum.');
 
   const now = today();
   const bars = Array.from({ length: 7 }, (_, i) => {
@@ -612,13 +620,13 @@ function viewDash() {
   <section class="card colored mt row gap" style="background:var(--yellow)">
     <svg width="110" height="110" viewBox="0 0 120 120" style="flex:0 0 auto">
       <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(0,0,0,.12)" stroke-width="14"/>
-      <circle cx="60" cy="60" r="50" fill="none" stroke="#151515" stroke-width="14" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="${314.16 * (1 - score / 100)}" transform="rotate(-90 60 60)"/>
-      <text x="60" y="70" text-anchor="middle" font-size="32" font-weight="900" fill="#151515">${score}</text>
+      <circle cx="60" cy="60" r="50" fill="none" stroke="#151515" stroke-width="14" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="${hasData ? (314.16 * (1 - score / 100)).toFixed(2) : '314.16'}" transform="rotate(-90 60 60)"/>
+      <text x="60" y="70" text-anchor="middle" font-size="32" font-weight="900" fill="#151515">${hasData ? score : '–'}</text>
     </svg>
     <div class="grow">
       <span class="tag">Momentum Score</span>
       <div class="h3 mt-s">${msg}</div>
-      <div class="sm op8 mt-xs">${delta === null ? t('dash.rate7', { v: pct(r7) }) : t('dash.vsLast', { arrow: delta >= 0 ? '▲' : '▼', n: Math.abs(delta) })}</div>
+      <div class="sm op8 mt-xs">${scoreSub}</div>
     </div>
   </section>
 
@@ -1262,6 +1270,12 @@ function habitForm(id) {
         <input class="input" name="unit" maxlength="12" placeholder="${esc(t('hform.unitPh'))}" value="${esc(h.unit || '')}" style="flex:2"></div>
         <div class="xs muted mt-xs" style="margin-left:4px">${t('hform.targetHint')}</div></div>
       <div class="field"><label for="hf-time">${t('hform.time')}</label><input id="hf-time" class="input" type="time" name="time" value="${esc(h.time || '')}"></div>
+      <div class="field">
+        <label class="row gap-s" style="cursor:pointer;text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink);font-weight:600;min-height:44px">
+          <input type="checkbox" name="requirePhoto" ${h.requirePhoto ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--ink);flex-shrink:0">
+          <span>${en ? 'Require Locket proof photo on check-in' : 'Yêu cầu chụp ảnh minh chứng kiểu Locket khi chấm'}</span>
+        </label>
+      </div>
       <button class="btn mt-l" type="submit">${t(isNew ? 'hform.submitNew' : 'hform.submitSave')}</button>
     </form>`, s => {
     wireChoices(s);
@@ -1307,6 +1321,7 @@ function habitForm(id) {
       const tags = multi(s, 'tags');
       const data = {
         name, minVersion: form.minVersion.value.trim(), kind, cat: choice(s, 'cat') || 'health', tags, days, weeklyTarget,
+        requirePhoto: !!(form.requirePhoto && form.requirePhoto.checked),
         target: kind === 'bad' ? 1 : Math.max(1, Math.min(9999, parseInt(form.target.value, 10) || 1)),
         unit: kind === 'bad' ? '' : form.unit.value.trim(), time: form.time.value,
       };
@@ -1459,7 +1474,7 @@ async function exportData() {
   save();
   let photos = [];
   try { photos = await P.getAllPhotos(getActiveUserId()); } catch {}
-  const payload = { ...state, _photos: photos, _exportedAt: new Date().toISOString(), _appVersion: '3.1.0' };
+  const payload = { ...state, _photos: photos, _exportedAt: new Date().toISOString(), _appVersion: '3.2.0' };
   const json = JSON.stringify(payload, null, 2);
   const name = `momentum-backup-${dkey()}.json`;
   const file = new File([json], name, { type: 'application/json' });
@@ -1476,12 +1491,14 @@ async function exportData() {
 function openChangelog() {
   const en = getLang() === 'en';
   const items = en ? [
+    ['v3.2', 'Optional Locket proof photos per habit + Skip button, automatic orphan photo cleanup with Undo restore, >=44px touch targets, bottom snackbar toast, optional onboarding PIN & clean 0-data Dashboard.'],
     ['v3.1', 'Flexible N-times/week habits, 30-day Mood & Energy impact card, 14-day backup reminder, soft block shadows & Changelog.'],
     ['v3.0', 'Full photo backup + schema validation, SHA-256 PIN lock with 30s lockout, .ics Calendar reminders, Auto system theme, Undo toast & unit tests.'],
     ['v2.8', '3D flip flashcards for Advice & Daily Quote, improved 15-week heatmap visibility & Dark Mode contrast.'],
     ['v2.7', 'Swipeable habit cards, drag-to-dismiss bottom sheets, tap-to-reveal peek drawers & confetti bursts.'],
     ['v2.5', '4-step onboarding (Account + PIN → Body & Lifestyle metrics → Diagnosis → Setup) & 15 deep roadmaps across 5 domains.'],
   ] : [
+    ['v3.2', 'Ảnh minh chứng Locket tùy chọn theo từng thói quen + nút Bỏ qua chấm luôn, tự xóa ảnh mồ côi khi bỏ chấm (khôi phục khi bấm Hoàn tác), vùng chạm chuẩn >=44px, thông báo Toast ở cạnh dưới, PIN tùy chọn khi khởi tạo & Dashboard trạng thái trống gọn gàng.'],
     ['v3.1', 'Thói quen linh hoạt N lần/tuần, biểu đồ tương quan Tâm trạng & Trạng thái (30 ngày), nhắc sao lưu mỗi 14 ngày, đổ bóng nhẹ giữa các khối & Nhật ký phiên bản.'],
     ['v3.0', 'Sao lưu kèm ảnh Locket + kiểm tra hợp lệ khi Import, hash mã PIN SHA-256 + chống nhập sai, xuất lịch nhắc .ics, giao diện theo hệ thống, Hoàn tác (Undo) & unit test.'],
     ['v2.8', 'Flashcard lật 3D cho Lời khuyên & Trích dẫn, cải thiện lưới lịch sử 15 tuần & tương phản Dark Mode.'],
@@ -1673,22 +1690,46 @@ const actions = {
   'add-habit': () => habitForm(null),
   'edit-habit': el => habitForm(el.dataset.id),
   'open-habit': el => openHabit(el.dataset.id),
+  'snap-photo': el => {
+    const h = findHabit(el.dataset.id); if (!h) return;
+    openProofSheet(h.id, effectiveTarget(h, dkey()));
+  },
   'check': el => {
     const h = findHabit(el.dataset.id), k = dkey(), cnt = getCount(h.id, k), tgt = effectiveTarget(h, k);
     if (tgt > 12) return openHabit(h.id);
     if (cnt >= tgt) {
       const prev = cnt;
+      const removed = cachedPhotos.filter(p => p.dayKey === k && p.habitId === h.id);
+      if (removed.length) {
+        const ids = new Set(removed.map(p => p.id));
+        cachedPhotos = cachedPhotos.filter(p => !ids.has(p.id));
+        removed.forEach(p => P.deletePhoto(p.id).catch(() => {}));
+      }
       setToday(h.id, 0);
       render();
-      toast(h.name, () => { setCount(h.id, k, prev); render(); });
+      toast(h.name, () => {
+        setCount(h.id, k, prev);
+        if (removed.length) {
+          removed.forEach(p => { P.savePhoto(p).catch(() => {}); cachedPhotos.unshift(p); });
+        }
+        render();
+      });
       return;
     }
-    if (cnt + 1 >= tgt) return openProofSheet(h.id, tgt);
+    if (cnt + 1 >= tgt && h.requirePhoto) return openProofSheet(h.id, tgt);
     setToday(h.id, cnt + 1); render();
   },
   'set-today': el => {
     const h = findHabit(el.dataset.id), k = dkey(), v = parseInt(el.dataset.v, 10), tgt = effectiveTarget(h, k);
-    if (getCount(h.id, k) < tgt && v >= tgt) return openProofSheet(h.id, v);
+    if (getCount(h.id, k) < tgt && v >= tgt && h.requirePhoto) return openProofSheet(h.id, v);
+    if (getCount(h.id, k) >= tgt && v < tgt) {
+      const removed = cachedPhotos.filter(p => p.dayKey === k && p.habitId === h.id);
+      if (removed.length) {
+        const ids = new Set(removed.map(p => p.id));
+        cachedPhotos = cachedPhotos.filter(p => !ids.has(p.id));
+        removed.forEach(p => P.deletePhoto(p.id).catch(() => {}));
+      }
+    }
     setToday(h.id, v); refresh();
   },
   'archive-habit': el => { const h = findHabit(el.dataset.id); h.archived = true; save(); closeSheet(); render(); toast(t('toast.archived')); },
@@ -1928,10 +1969,11 @@ function openUsersSheet() {
   });
 }
 
-/* ================= Sheet: Chụp ảnh minh chứng kiểu Locket (bắt buộc) ================= */
+/* ================= Sheet: Chụp ảnh minh chứng kiểu Locket (tùy chọn) ================= */
 function openProofSheet(habitId, targetCount, onComplete = null) {
   const h = findHabit(habitId); if (!h) return;
   const c = colorsOf(h);
+  const en = getLang() === 'en';
   let dataUrl = '';
   sheetMode();
   const draw = () => {
@@ -1953,13 +1995,18 @@ function openProofSheet(habitId, targetCount, onComplete = null) {
           <button type="button" id="proof-confirm" class="btn">${t('photo.confirm')}</button>
         </div>` : `
         <button type="button" id="proof-take" class="btn mt">${t('photo.tap')}</button>
-        <div class="center xs muted mt-s">${t('photo.required')}</div>`}
+        <button type="button" id="proof-skip" class="btn ghost mt-s" style="border:1.5px solid var(--line)">${en ? 'Skip photo, check in now' : 'Bỏ qua, chấm luôn'}</button>`}
     `, s => {
       const cam = $('#proof-cam', s);
       const pick = () => cam && cam.click();
       $('#proof-box', s).addEventListener('click', pick);
       $('#proof-take', s)?.addEventListener('click', pick);
       $('#proof-retake', s)?.addEventListener('click', pick);
+      $('#proof-skip', s)?.addEventListener('click', () => {
+        setToday(h.id, targetCount);
+        if (onComplete) onComplete();
+        else { closeSheet(); render(); }
+      });
       cam.addEventListener('change', async e => {
         const f = e.target.files[0]; e.target.value = ''; if (!f) return;
         try { dataUrl = await P.cropSquareDataUrl(f, 640); draw(); }
@@ -2086,7 +2133,7 @@ function openLazyRescue() {
       </div>
       <div id="lr-cue" class="xs op8">${t('lazy.rule')}</div>
     </section>
-    <button type="button" id="lr-proof" class="btn mt">${t('lazy.startProof')}</button>
+    <button type="button" id="lr-proof" class="btn mt">${h.requirePhoto ? t('lazy.startProof') : (getLang() === 'en' ? 'Done! Check in now' : 'Xong rồi! Chấm hoàn thành')}</button>
   `, s => {
     activeTimer = setInterval(() => {
       left = Math.max(0, left - 1);
@@ -2103,7 +2150,8 @@ function openLazyRescue() {
       stopTimer();
       const cur = getCount(h.id, k), tgt = effectiveTarget(h, k);
       const nextCnt = tgt > 1 ? Math.min(tgt, cur + 1) : tgt;
-      openProofSheet(h.id, nextCnt);
+      if (h.requirePhoto) openProofSheet(h.id, nextCnt);
+      else { setToday(h.id, nextCnt); closeSheet(); render(); }
     });
   });
 }
@@ -2216,10 +2264,10 @@ function openOnboarding({ mode = 'new' } = {}) {
     color: isRedo ? (getActiveUser().color || AVATAR_COLORS[0]) : AVATAR_COLORS[0],
     pin: '',
     pinConfirm: '',
-    age: curBio.age || 22,
+    age: curBio.age || '',
     gender: curBio.gender || 'male',
-    height: curBio.height || 170,
-    weight: curBio.weight || 65,
+    height: curBio.height || '',
+    weight: curBio.weight || '',
     sleepHours: curBio.sleepHours || '55_65',
     bedtime: curBio.bedtime || '23_00',
     activity: curBio.activity || 'low',
@@ -2289,7 +2337,7 @@ function openOnboarding({ mode = 'new' } = {}) {
 
     let bodyHtml = '';
 
-    // BƯỚC 1: TẠO TÀI KHOẢN & MÃ PIN
+    // BƯỚC 1: TẠO TÀI KHOẢN & MÃ PIN (TÙY CHỌN)
     if (step === 1) {
       bodyHtml = `
         <h1 class="h1 mt" style="font-size:32px">${t('ob.s1Title')}</h1>
@@ -2303,12 +2351,12 @@ function openOnboarding({ mode = 'new' } = {}) {
             <div class="row gap-s" id="ob-colors">${AVATAR_COLORS.map(col => `<button type="button" data-col="${col}" style="width:36px;height:36px;border-radius:50%;background:${col};box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);border:3px solid ${draft.color === col ? 'var(--ink)' : 'transparent'}"></button>`).join('')}</div>
           </div>
           <div class="field">
-            <label for="ob-pin">${t('ob.pinLabel')}</label>
-            <input id="ob-pin" class="input" type="password" inputmode="numeric" maxlength="4" required placeholder="${esc(t('ob.pinPh'))}" value="${esc(draft.pin)}">
+            <label for="ob-pin">${t('user.pinLabel')}</label>
+            <input id="ob-pin" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="${esc(t('user.pinPh'))}" value="${esc(draft.pin)}">
           </div>
           <div class="field">
             <label for="ob-pin2">${t('ob.pinConfirmLabel')}</label>
-            <input id="ob-pin2" class="input" type="password" inputmode="numeric" maxlength="4" required placeholder="${esc(t('ob.pinConfirmPh'))}" value="${esc(draft.pinConfirm)}">
+            <input id="ob-pin2" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="${esc(t('user.pinPh'))}" value="${esc(draft.pinConfirm)}">
           </div>
           <button type="submit" class="btn mt-l">${t('ob.next')}</button>
         </form>
@@ -2333,7 +2381,7 @@ function openOnboarding({ mode = 'new' } = {}) {
           <div class="b">${t('ob.bioCard')}</div>
           <div class="grid2 mt-s">
             <div class="field" style="margin-top:0"><label for="ob-age">${t('ob.age')}</label>
-              <input id="ob-age" class="input" type="number" min="10" max="90" inputmode="numeric" value="${esc(draft.age)}"></div>
+              <input id="ob-age" class="input" type="number" min="10" max="90" inputmode="numeric" placeholder="${lang === 'en' ? 'e.g. 22' : 'VD: 22'}" value="${esc(draft.age)}"></div>
             <div class="field" style="margin-top:0"><label>${t('ob.gender')}</label>
               <div class="seg" style="background:var(--pill-bg)" data-ob-grp="gender">
                 <button type="button" data-v="male" class="${draft.gender === 'male' ? 'on' : ''}">${t('ob.gMale')}</button>
@@ -2344,9 +2392,9 @@ function openOnboarding({ mode = 'new' } = {}) {
           </div>
           <div class="grid2 mt-s">
             <div class="field" style="margin-top:0"><label for="ob-h">${t('ob.height')}</label>
-              <input id="ob-h" class="input" type="number" min="100" max="230" inputmode="numeric" value="${esc(draft.height)}"></div>
+              <input id="ob-h" class="input" type="number" min="100" max="230" inputmode="numeric" placeholder="${lang === 'en' ? 'e.g. 170' : 'VD: 170'}" value="${esc(draft.height)}"></div>
             <div class="field" style="margin-top:0"><label for="ob-w">${t('ob.weight')}</label>
-              <input id="ob-w" class="input" type="number" min="25" max="250" step="0.5" inputmode="decimal" value="${esc(draft.weight)}"></div>
+              <input id="ob-w" class="input" type="number" min="25" max="250" step="0.5" inputmode="decimal" placeholder="${lang === 'en' ? 'e.g. 65' : 'VD: 65'}" value="${esc(draft.weight)}"></div>
           </div>
           <div class="bmi-box mt-s" id="ob-bmi-box">
             <div><div class="xs muted">${t('ob.bmiLabel')}</div><div class="b sm" id="ob-bmi-val">${bmi ? bmiLabel(bmi.statusKey) : t('ob.bmiEmpty')}</div></div>
@@ -2503,7 +2551,7 @@ function openOnboarding({ mode = 'new' } = {}) {
           <div class="row gap">
             <div class="avatar" style="width:42px;height:42px;font-size:17px;background:${esc(draft.color)};border:2px solid rgba(255,255,255,.5)">${esc((draft.name || state.profile.name || 'M')[0].toUpperCase())}</div>
             <div>
-              <div class="b">${esc(draft.name || state.profile.name)} ${!isRedo ? '· PIN ✓' : ''}</div>
+              <div class="b">${esc(draft.name || state.profile.name)} ${!isRedo && draft.pin ? '· PIN ✓' : ''}</div>
               <div class="xs op8">${esc(dom ? dom.title : '')} · ${rm ? rm.days : 30} ${t('dash.days')}</div>
             </div>
           </div>
@@ -2575,13 +2623,15 @@ function openOnboarding({ mode = 'new' } = {}) {
         draft.pin = $('#ob-pin', root).value.replace(/\D/g, '').slice(0, 4);
         draft.pinConfirm = $('#ob-pin2', root).value.replace(/\D/g, '').slice(0, 4);
         if (!draft.name) return toast(t('ob.nameErr'));
-        if (draft.pin.length !== 4) return toast(t('ob.pinErrLen'));
-        if (draft.pin !== draft.pinConfirm) return toast(t('ob.pinErrMatch'));
+        if (draft.pin || draft.pinConfirm) {
+          if (draft.pin.length !== 4) return toast(t('ob.pinErrLen'));
+          if (draft.pin !== draft.pinConfirm) return toast(t('ob.pinErrMatch'));
+        }
         step = 2; draw();
       });
       $('#ob-existing', root)?.addEventListener('click', () => {
         closeOnboardingRoot();
-        if (getActiveUser().pin && !sessionUnlocked) openPinLockScreen();
+        if (userHasPin(getActiveUser()) && !sessionUnlocked) openPinLockScreen();
         else { render(); openUsersSheet(); }
       });
     }

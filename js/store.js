@@ -245,6 +245,7 @@ export function validateAndMigrateBackup(raw) {
       cat: VALID_CATS.has(h.cat) ? h.cat : 'health',
       days: Array.isArray(h.days) && h.days.length ? [...new Set(h.days.map(Number).filter(n => n >= 0 && n <= 6))] : [0, 1, 2, 3, 4, 5, 6],
       weeklyTarget: Number(h.weeklyTarget) >= 1 && Number(h.weeklyTarget) <= 6 ? Math.round(Number(h.weeklyTarget)) : 0,
+      requirePhoto: !!h.requirePhoto,
       target: Math.max(1, Math.min(999, Number(h.target) || 1)),
       unit: typeof h.unit === 'string' ? h.unit.trim().slice(0, 20) : '',
       time: typeof h.time === 'string' && /^\d{2}:\d{2}$/.test(h.time) ? h.time : '',

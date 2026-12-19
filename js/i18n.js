@@ -107,7 +107,7 @@ const STR = {
     'me.installSec': 'Cài lên iPhone',
     'me.installSteps': '1. Mở app bằng <b>Safari</b><br>2. Bấm nút <b>Chia sẻ</b><br>3. Chọn <b>“Thêm vào MH chính”</b><br>4. Mở app từ biểu tượng Momentum. Chạy được cả khi không có mạng.',
     'me.installNote': 'Nên sao lưu mỗi tuần. Nếu xóa app hoặc xóa dữ liệu Safari, dữ liệu sẽ mất.',
-    'me.footer': 'Momentum v3.1 · Dữ liệu không rời khỏi điện thoại của bạn',
+    'me.footer': 'Momentum v3.2 · Dữ liệu không rời khỏi điện thoại của bạn',
 
     'hdetail.cur': 'ngày liên tiếp', 'hdetail.best': 'chuỗi dài nhất', 'hdetail.d30': '30 ngày',
     'hdetail.totalGood': 'tổng lần hoàn thành', 'hdetail.totalBad': 'tổng lần giữ được',
@@ -493,7 +493,7 @@ const STR = {
     'me.installSec': 'Install on iPhone',
     'me.installSteps': '1. Open this app in <b>Safari</b><br>2. Tap the <b>Share</b> button<br>3. Choose <b>“Add to Home Screen”</b><br>4. Launch Momentum from your Home Screen. Works offline.',
     'me.installNote': 'Back up weekly. Deleting the app or clearing Safari data will erase local storage.',
-    'me.footer': 'Momentum v3.1 · Your data never leaves your phone',
+    'me.footer': 'Momentum v3.2 · Your data never leaves your phone',
 
     'hdetail.cur': 'current streak', 'hdetail.best': 'best streak', 'hdetail.d30': '30-day rate',
     'hdetail.totalGood': 'total completions', 'hdetail.totalBad': 'total clean days',
